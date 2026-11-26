@@ -143,6 +143,7 @@ set ::CMDS {
     {model {} {:model NOME [TIPO]} {abre o formulário de um modelo SPICE (TIPO: D, NPN, PNP, NMOS, PMOS); :model test roda o teste}}
     {set {} {:set PARÂMETRO VALOR} {define um parâmetro do modelo aberto}}
     {unset {} {:unset [PARÂMETRO]} {volta um parâmetro do modelo ao padrão}}
+    {lib {} {:lib} {mostra ou esconde a biblioteca lateral de símbolos (tecla B)}}
 }
 
 # Teclas por modo (N normal, V visual, Z zoom, W fio, M mover, C comando, S busca).
@@ -179,6 +180,11 @@ set ::KEYS {
     {N N {vai ao resultado anterior da busca}}
     {N ? {abre ou fecha a ajuda}}
     {N Escape {cancela a simulação em andamento, ou limpa a seleção}}
+    {N s {biblioteca: s + atalho coloca o símbolo (s r = resistor, s c = capacitor)}}
+    {N B {mostra ou esconde a biblioteca lateral de símbolos}}
+    {B Return {coloca o símbolo indicado pelo texto digitado}}
+    {B BackSpace {apaga o último caractere do atalho}}
+    {B Escape {sai da biblioteca sem colocar}}
     {P j {seleciona o parâmetro abaixo}}
     {P k {seleciona o parâmetro acima}}
     {P Return {edita o valor do parâmetro selecionado (abre :set)}}
@@ -409,6 +415,7 @@ proc ex_export {arg rest c} {
 proc ex_gnd {arg rest c} { add_power GND }
 proc ex_vdd {arg rest c} { add_power VDD }
 proc ex_warn {arg rest c} { show_warnings }
+proc ex_lib {arg rest c} { side_toggle }
 proc ex_help {arg rest c} { help_open $rest }
 
 proc keyname {k a} {
@@ -452,8 +459,11 @@ proc normal_key {key} {
         C-r { redo }
         z { set ::MODE Z; set ::MSG "zoom/pan: h j k l move | + - zoom | 0 reset" }
         Escape {
-            if {$::SIMBUSY} { sim_cancel "usuário" } else { clear_selection; set ::MSG "" }
+            if {$::PICK ne ""} { set ::PICK ""; set ::MSG "colocação cancelada" } \
+            elseif {$::SIMBUSY} { sim_cancel "usuário" } else { clear_selection; set ::MSG "" }
         }
+        s { lib_start }
+        B { side_toggle }
         : { set ::MODE C; set ::CMD "" }
         / { set ::MODE S; set ::SBUF "" }
         * {
@@ -556,6 +566,7 @@ proc key_event {k a} {
         M { move_key $key }
         C { cmd_key $key }
         S { search_key $key }
+        B { lib_key $key }
     }
 }
 
@@ -617,11 +628,29 @@ proc help_drag {px py} {
 proc help_scroll {dir} {
     set ::HSCROLL [expr {max(0, $::HSCROLL - $dir * 40)}]
 }
+# Símbolos da biblioteca para o help: nome (o mesmo de :add), descrição, pinos e padrão.
+proc help_symbol_entries {} {
+    set out {}
+    foreach nome [lsort [dict keys $::DEF]] {
+        set spec [dict get $::DEF $nome]
+        set texto [expr {[dict exists $spec desc] ? [dict get $spec desc] : "símbolo da biblioteca"}]
+        set extra {}
+        if {[dict exists $spec default value]} { lappend extra "padrão [dict get $spec default value]" }
+        set pinos {}
+        foreach p [dict get $spec pins] { lappend pinos [lindex $p 0] }
+        if {[llength $pinos]} { lappend extra "pinos [join $pinos {, }]" }
+        if {[llength $extra]} { append texto " ([join $extra {; }])" }
+        lappend out [list $nome {} ":add $nome" $texto sym]
+    }
+    return $out
+}
+
+# Comandos e símbolos que casam com o filtro (nome, aliases, uso e descrição).
 proc help_entries {} {
     set f [string tolower $::HFILTER]
     set out {}
-    foreach e $::CMDS {
-        if {$f eq "" || [string first $f [string tolower [join $e " "]]] >= 0} { lappend out $e }
+    foreach e [concat $::CMDS [help_symbol_entries]] {
+        if {$f eq "" || [string first $f [string tolower [join [lrange $e 0 3] " "]]] >= 0} { lappend out $e }
     }
     return $out
 }
@@ -638,6 +667,8 @@ proc mouse_press {px py} {
     if {[help_press $px $py]} return
     if {$::MODELOPEN} return
     lassign [from_px $px $py] ::CX ::CY
+    if {[side_hit $px]} { side_click $py; return }
+    if {$::PICK ne "" && $::MODE eq "N" && $::SCREEN eq "schem"} { pick_place; return }
     if {$::SCREEN eq "schem" && $::MODE eq "N"} {
         set i [plot_at $::CX $::CY]
         if {$i >= 0} {
@@ -687,9 +718,124 @@ proc mouse_press {px py} {
 # Botão direito: cursor B no gráfico sob o ponteiro.
 proc mouse_b_press {px py} {
     if {$::MODELOPEN} return
+    if {$::PICK ne ""} { set ::PICK ""; set ::MSG "colocação cancelada"; return }
     lassign [from_px $px $py] ::CX ::CY
     set i [plot_at $::CX $::CY]
     if {$i >= 0} { set_cursor $i B [plot_x_of_sch [lindex [plot_list] $i] $::CX] }
+}
+
+# Biblioteca lateral (B alterna). Clicar numa linha escolhe o símbolo; clicar no esquemático
+# coloca. "s" + atalho (r, c, ...) coloca direto no cursor; "s" + início do nome espera Enter.
+proc side_toggle {} {
+    if {$::SCREEN ne "schem"} { set ::MSG "biblioteca só no esquemático"; return }
+    set ::SIDE [expr {!$::SIDE}]
+    set ::MSG [expr {$::SIDE ? "biblioteca: clique num símbolo ou s + atalho" : "biblioteca fechada"}]
+}
+
+proc side_names {} {
+    dict keys $::DEF
+}
+
+proc side_key_of {nome} {
+    set spec [dict get $::DEF $nome]
+    if {[dict exists $spec key]} { return [dict get $spec key] }
+    return ""
+}
+
+proc side_hit {px} {
+    expr {[side_w] > 0 && $px < [side_w]}
+}
+
+proc side_row_at {py} {
+    if {$py < $::SIDE_TOP} { return -1 }
+    set i [expr {($py - $::SIDE_TOP) / $::SIDE_ROW}]
+    if {$i < [llength [side_names]]} { return $i }
+    return -1
+}
+
+proc side_click {py} {
+    set i [side_row_at $py]
+    if {$i < 0} return
+    set nome [lindex [side_names] $i]
+    set ::PICK $nome
+    set ::MSG "$nome: clique no esquemático para colocar (Esc ou clique direito cancela)"
+}
+
+proc pick_place {} {
+    add_sym $::PICK $::CX $::CY
+    set ::MSG "$::PICK adicionado"
+}
+
+proc lib_start {} {
+    if {$::SCREEN ne "schem"} { set ::MSG "biblioteca só no esquemático"; return }
+    if {!$::SIDE} { set ::SIDE 1 }
+    set ::MODE B
+    set ::LBUF ""
+    set ::MSG "s: digite o atalho (r, c, ...) ou o início do nome; Esc cancela"
+}
+
+# Atalho exato tem prioridade; senão, o primeiro símbolo cujo nome começa com o texto.
+proc lib_match {buf} {
+    if {$buf eq ""} { return "" }
+    foreach nome [side_names] {
+        if {[side_key_of $nome] eq $buf} { return $nome }
+    }
+    foreach nome [side_names] {
+        if {[string equal -nocase -length [string length $buf] $nome $buf]} { return $nome }
+    }
+    return ""
+}
+
+proc lib_exact {buf} {
+    foreach nome [side_names] {
+        if {$buf ne "" && [side_key_of $nome] eq $buf} { return $nome }
+    }
+    return ""
+}
+
+proc lib_finish {nome} {
+    set ::MODE N
+    set ::LBUF ""
+    if {$nome eq ""} return
+    add_sym $nome $::CX $::CY
+    set ::MSG "$nome adicionado"
+}
+
+proc lib_key {key} {
+    switch -- $key {
+        Escape { lib_finish "" ; set ::MSG "" }
+        BackSpace { set ::LBUF [string range $::LBUF 0 end-1] }
+        Return { lib_finish [lib_match $::LBUF] }
+        default {
+            if {[string length $key] != 1} return
+            append ::LBUF $key
+            set exato [lib_exact $::LBUF]
+            if {$exato ne ""} { lib_finish $exato; return }
+            if {[lib_match $::LBUF] eq ""} {
+                set ::MSG "nenhum símbolo com \"$::LBUF\""
+                set ::LBUF ""
+            }
+        }
+    }
+}
+
+# Botão do meio: arrasta a vista (pan). O deslocamento segue o ponteiro, em pixels.
+proc mouse_pan_start {px py} {
+    if {$::MODELOPEN || [help_hit $px $py]} return
+    set ::PANNING 1
+    set ::PANX $px
+    set ::PANY $py
+}
+
+proc mouse_pan_drag {px py} {
+    if {!$::PANNING} return
+    pan [expr {$px - $::PANX}] [expr {$py - $::PANY}]
+    set ::PANX $px
+    set ::PANY $py
+}
+
+proc mouse_pan_end {} {
+    set ::PANNING 0
 }
 
 # Roda do mouse: zoom no gráfico sob o ponteiro, ou no esquemático.

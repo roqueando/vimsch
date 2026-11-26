@@ -32,7 +32,7 @@ proc sym_caption {id d} {
 proc draw_grid {} {
     if {!$::GRIDVIS} return
     set step [expr {int($::G*$::Z)}]
-    for {set px [expr {int($::OX) % $step}]} {$px < $::CW} {incr px $step} {
+    for {set px [expr {int($::OX + [side_w]) % $step}]} {$px < $::CW} {incr px $step} {
         for {set py [expr {int($::OY) % $step}]} {$py < $::CH} {incr py $step} {
             .c create line $px $py [expr {$px+1}] $py -fill #45475a
         }
@@ -186,8 +186,9 @@ proc draw_band {x0 y0 x1 y1} {
 
 proc status_text {cur} {
     if {$::MODE eq "C"} { return ":$::CMD" }
+    if {$::MODE eq "B"} { return "s$::LBUF" }
     if {$::MODE eq "S"} { return "/$::SBUF" }
-    set names [dict create N NORMAL W FIO M MOVER V VISUAL Z ZOOM]
+    set names [dict create N NORMAL W FIO M MOVER V VISUAL Z ZOOM B BIBLIO]
     set info {}
     if {[llength $::SELSYMS] || [llength $::SELWIRES]} {
         lappend info "sel:[llength $::SELSYMS] sím, [llength $::SELWIRES] fios"
@@ -199,14 +200,16 @@ proc status_text {cur} {
     }
     if {[llength $::WARNS]} { lappend info "avisos:[llength $::WARNS]" }
     if {$::MODELOPEN} { lappend info "modelo:[dict get $::MODEL nome]" }
+    if {$::PICK ne ""} { lappend info "colocando:$::PICK" }
     if {$::SIMBUSY} { lappend info "simulando" }
     if {$::SCREEN eq "symbol"} { lappend info "ferramenta:$::TOOL" }
     return [format " %-7s x=%-5d y=%-5d %s | %s" [dict get $names $::MODE] $::CX $::CY [join $info "  "] $::MSG]
 }
 
 proc help_entry_draw {e x y bw} {
-    lassign $e nome aliases uso desc
-    set a [.c create text $x $y -text $uso -anchor nw -fill #f9e2af -font TkFixedFont]
+    lassign $e nome aliases uso desc tipo
+    set cor [expr {$tipo eq "sym" ? "#a6e3a1" : "#f9e2af"}]
+    set a [.c create text $x $y -text $uso -anchor nw -fill $cor -font TkFixedFont]
     set b [.c create text $x [expr {$y + 16}] -text $desc -anchor nw -fill #a6adc8 -width $bw -font TkFixedFont]
     return [list [list $a $b] [lindex [.c bbox $b] 3]]
 }
@@ -247,7 +250,7 @@ proc draw_help {} {
     set sep [expr {$y0 + $::HDR + $::HNOWH}]
     .c create text $x $sep -text [help_now_text] -width $bw -anchor sw -fill #cdd6f4 -font TkFixedFont
     .c create line $x0 $sep $x1 $sep -fill #45475a
-    set titulo "Ajuda: [llength $entries] comando(s)"
+    set titulo "Ajuda: [llength $entries] item(ns)"
     if {$::HFILTER ne ""} { append titulo "  filtro: $::HFILTER" }
     append titulo [expr {$::HFOCUS ? "  j/k rolam  / busca  Esc volta" : "  ? fecha  Tab foca  roda rola"}]
     .c create text [expr {$x0 + 8}] [expr {$y0 + 5}] -text $titulo -anchor nw -fill #f9e2af -font TkFixedFont
@@ -291,6 +294,39 @@ proc draw_model_modal {} {
 }
 
 # Gráfico do teste de modelo: caixa centralizada por cima do modal. Diodo em escala log.
+# Fantasma do símbolo escolhido na biblioteca, seguindo o cursor.
+proc draw_pick_ghost {} {
+    set d [dict create type $::PICK x $::CX y $::CY rot 0 mir 0]
+    foreach s [sym_lines $d] { draw_seg $s #6c7086 {4 4} }
+}
+
+# Barra lateral da biblioteca: atalho e nome; abaixo, a descrição.
+proc draw_sidebar {} {
+    .c create rectangle 0 0 $::SIDEW $::CH -fill #181825 -outline #45475a
+    .c create text 10 10 -text "biblioteca (B fecha)" -anchor nw -fill #f9e2af -font TkFixedFont
+    if {$::MODE eq "B"} {
+        set linha "s$::LBUF"
+    } else {
+        set linha "s: atalho ou clique"
+    }
+    .c create text 10 32 -text $linha -anchor nw -fill #cdd6f4 -font TkFixedFont
+    set i 0
+    foreach nome [side_names] {
+        set y [expr {$::SIDE_TOP + $i * $::SIDE_ROW}]
+        if {$y + $::SIDE_ROW > $::CH} break
+        if {$nome eq $::PICK} {
+            .c create rectangle 2 [expr {$y - 2}] [expr {$::SIDEW - 2}] [expr {$y + $::SIDE_ROW - 4}] -fill #313244 -outline ""
+        }
+        set k [side_key_of $nome]
+        .c create text 10 $y -text [format "%-2s %s" [expr {$k eq "" ? "-" : $k}] $nome] \
+            -anchor nw -fill #cdd6f4 -font TkFixedFont
+        set spec [dict get $::DEF $nome]
+        set desc [expr {[dict exists $spec desc] ? [dict get $spec desc] : ""}]
+        .c create text 10 [expr {$y + 16}] -text [string range $desc 0 26] -anchor nw -fill #6c7086 -font TkFixedFont
+        incr i
+    }
+}
+
 proc draw_model_test {} {
     set g $::MTEST
     set w 720
@@ -381,10 +417,12 @@ proc redraw {} {
 
     if {$::MODE eq "V" || $::RBON} { draw_band $::VX $::VY $::CX $::CY }
 
-    set cc [dict get {N #a6e3a1 W #fab387 M #f38ba8 C #cba6f7 S #89b4fa V #f9e2af Z #94e2d5} $::MODE]
+    set cc [dict get {N #a6e3a1 W #fab387 M #f38ba8 C #cba6f7 S #89b4fa V #f9e2af Z #94e2d5 B #f5c2e7} $::MODE]
     set r 6
     .c create rectangle [expr {[sx $::CX]-$r}] [expr {[sy $::CY]-$r}] [expr {[sx $::CX]+$r}] [expr {[sy $::CY]+$r}] -outline $cc -width 2
 
+    if {$::PICK ne "" && $::MODE eq "N" && $::SCREEN eq "schem" && $::MPX >= [side_w]} { draw_pick_ghost }
+    if {[side_w] > 0} { draw_sidebar }
     if {$::MODELOPEN} { draw_model_modal }
     if {$::MTEST ne ""} { draw_model_test }
     if {$::HELPOPEN} { draw_help }

@@ -28,12 +28,34 @@ tcltest::test help-filtro-descricao {o filtro também casa com a descrição} -s
     expr {"vdd" in [lmap e [::vs::help_entries] {lindex $e 0}]}
 } -result 1
 
-tcltest::test help-sem-filtro-lista-tudo {:help sem argumento lista todos os comandos} -setup {
+tcltest::test help-sem-filtro-lista-tudo {:help sem argumento lista comandos e símbolos} -setup {
     ::vs::reset
 } -body {
     ::vs::run_cmd help
-    expr {[llength [::vs::help_entries]] == [llength $::CMDS]}
+    expr {[llength [::vs::help_entries]] == [llength $::CMDS] + [dict size $::DEF]}
 } -result 1
+
+tcltest::test help-simbolo-por-nome {:help opamp mostra o símbolo com o nome usado em :add} -setup {
+    ::vs::reset
+} -body {
+    ::vs::run_cmd "help opamp"
+    set e [lindex [::vs::help_entries] 0]
+    list [lindex $e 0] [expr {[lindex $e 2] eq ":add OPAMP"}] [string match "*pinos*" [lindex $e 3]]
+} -result {OPAMP 1 1}
+
+tcltest::test help-simbolo-na-descricao {a pesquisa acha símbolos pela descrição} -setup {
+    ::vs::reset
+} -body {
+    ::vs::run_cmd "help diodo"
+    expr {"D" in [lmap e [::vs::help_entries] {lindex $e 0}]}
+} -result 1
+
+tcltest::test help-simbolo-tipo-nao-pesquisado {o marcador de tipo não entra na pesquisa} -setup {
+    ::vs::reset
+} -body {
+    ::vs::run_cmd "help sym"
+    expr {"R" in [lmap e [::vs::help_entries] {lindex $e 0}]}
+} -result 0
 
 tcltest::test help-hit {o ponto dentro do painel conta, fora não} -setup {
     th_help_open_at 100 100
@@ -79,7 +101,7 @@ tcltest::test keys-tabela-valida {cada tecla tem modo conhecido e descrição} -
     set ruins {}
     foreach e $::KEYS {
         lassign $e m k d
-        if {[lsearch -exact {N V Z W M C S P} $m] < 0 || $d eq ""} { lappend ruins "$m $k" }
+        if {[lsearch -exact {N V Z W M C S P B} $m] < 0 || $d eq ""} { lappend ruins "$m $k" }
     }
     set ruins
 } -result {}

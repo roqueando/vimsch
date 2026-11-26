@@ -9,6 +9,15 @@
 - `:help [TEXTO]`: abre a ajuda, filtrando por nome ou descrição quando TEXTO é informado.
 - Foco no painel de ajuda: `Tab` foca o painel; com ele focado, `j`/`k` rolam, `J`/`K` rolam
   mais rápido, `/` pesquisa dentro do painel, e `Esc` ou `Tab` devolve o foco ao editor.
+- Biblioteca lateral de símbolos (`B` ou `:lib` alterna): lista os símbolos com atalho e descrição.
+  Clicar numa linha escolhe o símbolo; o contorno segue o cursor e um clique no esquemático coloca
+  (clique direito ou Esc cancela). Pelo teclado, `s` + atalho coloca no cursor: `s r` resistor,
+  `s c` capacitor, `s v` fonte de tensão, `s p` VDD, `s m` NMOS, `s M` PMOS, e assim por diante.
+  Símbolos sem atalho (do usuário) são escolhidos digitando o início do nome e Enter.
+- O help lista os símbolos da biblioteca junto com os comandos: nome (o mesmo de `:add`),
+  descrição, valor padrão e pinos. A pesquisa `:help TEXTO` também casa com esses símbolos.
+- Pan com o botão do meio do mouse: arrastar desloca a vista pelo mesmo valor do ponteiro
+  (não funciona com o modal de modelo aberto).
 - Seção "agora" no topo da ajuda: mostra a descrição da última tecla ou comando, e, na linha de
   comando, os comandos que casam com o que foi digitado.
 

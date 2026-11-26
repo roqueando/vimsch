@@ -27,6 +27,7 @@ Este é o repositório git (`projects/vimsch`); o diretório pessoal acima dele 
 - Formulário de modelo é um modal (`::MODELOPEN` = 1, dados em `::MODEL`), não uma tela: o esquemático e seu `DOC` ficam intactos. `model_leave` fecha e grava em `DOC models`. Com o modal aberto, `run_cmd` bloqueia os comandos que não são dele (lista em `run_cmd`), e os cliques são ignorados.
 - Símbolo com campo `model` (D, NPN, PNP) tem o valor como nome de modelo. `spice_element` não aplica `spice_value` nesse valor, porque `1N4148` viraria `1.4148N`.
 - Nets e avisos são recalculados só quando `DOC` muda (`ensure_nets`, cache por valor). Não crie estado paralelo que dependa de ordem de cálculo.
+- A biblioteca lateral (`SIDE`) desloca o esquemático: `sx`, `from_px` e o centro do zoom usam `side_w`. Qualquer conversão entre pixel e coordenada do esquemático deve passar por essas funções, nunca por `OX` direto.
 - Gráficos guardam o caminho do `.raw` relativo à pasta do `.vsch` (`plot_data_path`). Não grave caminho absoluto.
 
 ## Armadilhas já encontradas (não repita)

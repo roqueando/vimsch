@@ -33,6 +33,16 @@ wish vimsch.tcl
 Os componentes têm referência automática (`R1`, `C1`...) e valor padrão (`1k`, `1u`...).
 Para trocar o valor, posicione o cursor sobre o componente e digite `:val 4k7`.
 
+Para colocar componentes, use a biblioteca lateral: `B` (ou `:lib`) abre a lista com o atalho e a
+descrição de cada símbolo. Clique numa linha para escolher, e clique no esquemático para colocar (o
+contorno segue o cursor; clique direito ou Esc cancela). Pelo teclado, `s` seguido do atalho coloca
+direto no cursor: `s r` (resistor), `s c` (capacitor), `s v` (fonte de tensão), `s g` (terra),
+`s p` (VDD), `s o` (op-amp), `s m` / `s M` (NMOS / PMOS).
+
+Para descobrir os símbolos disponíveis e os nomes usados em `:add`, abra a ajuda com `?` e
+digite `/` seguido de parte do nome ou da descrição (por exemplo `/resistor` ou `/opamp`). Os
+símbolos aparecem em verde, com o comando `:add NOME` pronto para usar.
+
 ## 3. Fazer o divisor resistivo
 
 Monte um divisor com 5 V, dois resistores de 10k e o terra:
@@ -156,6 +166,7 @@ Tipos disponíveis: `D` (diodo), `NPN` e `PNP` (transistores bipolares), `NMOS` 
 - Clique num pino: começa um fio. Clique em outros pontos para dobrar, e num pino para concluir.
 - Arraste um símbolo: move. Arraste em área vazia: seleciona o que estiver dentro do retângulo.
 - Clique no gráfico: cursor A. Botão direito no gráfico: cursor B. Roda: zoom.
+- Botão do meio arrastado: pan (desloca a vista).
 
 ## 8. Salvar e sair
 

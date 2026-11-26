@@ -242,7 +242,7 @@ proc zoom_reset {} {
 }
 
 proc center_on_cursor {} {
-    set ::OX [expr {int($::CW/2 - $::CX*$::Z)}]
+    set ::OX [expr {int(($::CW - [side_w])/2 - $::CX*$::Z)}]
     set ::OY [expr {int($::CH/2 - $::CY*$::Z)}]
 }
 

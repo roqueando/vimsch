@@ -48,6 +48,21 @@ proc on_wheel {dir x y} {
     after_event
 }
 
+proc on_pan_start {x y} {
+    vs::mouse_pan_start $x $y
+    after_event
+}
+
+proc on_pan_drag {x y} {
+    vs::mouse_pan_drag $x $y
+    after_event
+}
+
+proc on_pan_end {} {
+    vs::mouse_pan_end
+    after_event
+}
+
 proc on_press_b {x y} {
     vs::mouse_b_press $x $y
     after_event
@@ -67,6 +82,9 @@ bind .c <ButtonPress-1> {on_press %x %y}
 bind .c <B1-Motion> {on_drag %x %y}
 bind .c <ButtonRelease-1> {on_release}
 bind .c <Button-3> {on_press_b %x %y}
+bind .c <ButtonPress-2> {on_pan_start %x %y}
+bind .c <B2-Motion> {on_pan_drag %x %y}
+bind .c <ButtonRelease-2> {on_pan_end}
 bind .c <Button-4> {on_wheel 1 %x %y}
 bind .c <Button-5> {on_wheel -1 %x %y}
 bind .c <MouseWheel> {on_wheel [expr {%D > 0 ? 1 : -1}] %x %y}

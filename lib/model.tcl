@@ -124,6 +124,15 @@ proc init_state {} {
     set ::HFOCUS 0
     set ::MODELOPEN 0
     set ::MTEST ""
+    set ::PANNING 0
+    set ::SIDE 0
+    set ::SIDEW 240
+    set ::SIDE_TOP 60
+    set ::SIDE_ROW 36
+    set ::PICK ""
+    set ::LBUF ""
+    set ::PANX 0
+    set ::PANY 0
     set ::HDRAG 0
     set ::HDX 0
     set ::HDY 0

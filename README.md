@@ -92,7 +92,7 @@ Convenções do código:
 - Tudo fica no namespace `::vs`. Procs de `lib/` não devem depender de Tk, exceto as de `render.tcl`, para que a lógica seja testável com `tclsh`.
 - Estado de tela (documento, seleção, zoom) vai em `SCREEN_VARS` (`model.tcl`), para que a troca entre esquemático e símbolo funcione.
 - Comentários explicam o que não é óbvio no código, em português, como o resto do projeto.
-- Símbolos novos da biblioteca padrão entram em `lib/symbols/` como `def_symbol` no formato já usado nos arquivos existentes. Um símbolo de usuário criado com `:save` pode ser copiado para lá depois de revisado.
+- Símbolos novos da biblioteca padrão entram em `lib/symbols/` como `def_symbol` no formato já usado nos arquivos existentes, com um campo `desc` (aparece no help). Um símbolo de usuário criado com `:save` pode ser copiado para lá depois de revisado.
 
 Dúvidas e ideias: abra uma issue no repositório.
 

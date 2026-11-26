@@ -4,11 +4,17 @@ namespace eval ::vs {
 
 proc snap {v} { expr {int(round(double($v)/$::G))*$::G} }
 
-proc sx {x} { expr {$::OX + $x*$::Z} }
+# Largura da biblioteca lateral (0 quando fechada ou fora do esquemático).
+proc side_w {} {
+    if {$::SIDE && $::SCREEN eq "schem"} { return $::SIDEW }
+    return 0
+}
+
+proc sx {x} { expr {$::OX + $x*$::Z + [side_w]} }
 proc sy {y} { expr {$::OY + $y*$::Z} }
 
 proc from_px {px py} {
-    list [snap [expr {double($px-$::OX)/$::Z}]] [snap [expr {double($py-$::OY)/$::Z}]]
+    list [snap [expr {double($px-$::OX-[side_w])/$::Z}]] [snap [expr {double($py-$::OY)/$::Z}]]
 }
 
 # Coordenada local do símbolo -> coordenada absoluta (espelha, gira, depois posiciona).
@@ -89,7 +95,9 @@ proc segs_of {pts} {
 # Pontos "x,y" de um segmento, do início ao fim, em passos de grid.
 proc seg_points {s} {
     lassign $s x1 y1 x2 y2
-    if {$x1 != $x2 && $y1 != $y2} { return [list "$x1,$y1" "$x2,$y2"] }
+    if {($x1 != $x2 && $y1 != $y2) || ($x2 - $x1) % $::G != 0 || ($y2 - $y1) % $::G != 0} {
+        return [list "$x1,$y1" "$x2,$y2"]
+    }
     set dx [expr {$x2 == $x1 ? 0 : ($x2 > $x1 ? $::G : -$::G)}]
     set dy [expr {$y2 == $y1 ? 0 : ($y2 > $y1 ? $::G : -$::G)}]
     set out {}

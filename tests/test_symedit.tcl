@@ -207,3 +207,11 @@ tcltest::test sym-salvar-invalido {salvar símbolo inválido não grava arquivo}
     file delete -force $::USERLIB
     set ::USERLIB [file join [file home] .vimsch symbols]
 } -result 1
+
+tcltest::test symedit-open-symbol-redraw-nets {abrir símbolo com linhas fora do grid (R, C, GND) não trava ensure_nets} -setup {
+    ::vs::reset
+} -body {
+    ::vs::open_symbol R
+    ::vs::ensure_nets
+    list $::SCREEN [llength [dict get $::DOC wires]]
+} -result {symbol 6}

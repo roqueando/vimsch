@@ -1,6 +1,6 @@
 # vimsch v0.3a: roadmap
 
-> **Status: em andamento.** Fases H (help) e S (modelos SPICE, com gráfico do teste) concluídas. Falta a revisão final da 0.3a.
+> **Status: concluída.** Fases H (help), S (modelos SPICE, com gráfico do teste) e o pan com o botão do meio estão prontas. Vídeo tutorial em `docs/tutorial_divisor.mp4`.
 
 ## Objetivo
 
