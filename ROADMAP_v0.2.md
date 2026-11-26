@@ -1,5 +1,7 @@
 # vimsch v0.2: roadmap
 
+> **Status: concluído na versão 0.2.0.** Veja [CHANGELOG.md](CHANGELOG.md) para o resumo e as limitações conhecidas.
+
 ## Objetivo da versão
 
 A v0.2 transforma o MVP em uma ferramenta de trabalho completa para um ciclo de projeto:

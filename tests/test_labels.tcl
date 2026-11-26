@@ -150,3 +150,19 @@ tcltest::test labels-comando-warn {:warn mostra os avisos na linha de status} -s
     th_ret
     string match "*pino não conectado*" $::MSG
 } -result 1
+
+tcltest::test labels-pino-com-rotulo-conectado {pino com rótulo no ponto não gera aviso} -setup {
+    th_two_resistors
+    ::vs::add_label VIN -40 0
+} -body {
+    expr {"pino não conectado: S1.1" in [th_warn_texts]}
+} -result 0
+
+tcltest::test labels-pino-encostado-conectado {pinos no mesmo ponto (sem fio) não geram aviso} -setup {
+    ::vs::reset
+    ::vs::add_sym GND 0 0
+    ::vs::add_sym R 40 0
+} -body {
+    expr {"pino não conectado: S2.1" in [th_warn_texts]}
+} -result 0
+

@@ -1,0 +1,400 @@
+# Gráficos no esquemático: dados, janela de visualização, decimação, cursores e CSV.
+# Sem Tk. As medidas dos gráficos ficam em unidades do esquemático (margens incluídas).
+
+namespace eval ::vs {
+
+set ::PLOT_ML 18
+set ::PLOT_MR 4
+set ::PLOT_MT 14
+set ::PLOT_MB 8
+set ::PLOT_W 300
+set ::PLOT_H 180
+set ::PLOT_COLORS {#89b4fa #a6e3a1 #f9e2af #f38ba8 #cba6f7 #94e2d5}
+set ::PLOTDATA [dict create]
+set ::BUCKETCACHE [dict create]
+set ::PLOTCUR [dict create]
+set ::STAMP_DOC ""
+set ::STAMP ""
+
+proc plot_list {} {
+    if {[dict exists $::DOC plots]} { return [dict get $::DOC plots] }
+    return {}
+}
+
+proc set_plot_list {plots} {
+    dict set ::DOC plots $plots
+}
+
+proc new_plot {x y} {
+    dict create x $x y $y w $::PLOT_W h $::PLOT_H traces {} mode lin xr {} data "" stamp ""
+}
+
+proc plot_add {x y} {
+    push_undo
+    set_plot_list [concat [plot_list] [list [new_plot $x $y]]]
+    set ::MSG "plot [llength [plot_list]]"
+}
+
+proc plot_at {x y} {
+    set i 0
+    foreach p [plot_list] {
+        set px [dict get $p x]
+        set py [dict get $p y]
+        if {$x >= $px && $x <= $px + [dict get $p w] && $y >= $py && $y <= $py + [dict get $p h]} {
+            return $i
+        }
+        incr i
+    }
+    return -1
+}
+
+# Gráfico sob o cursor, ou o último criado.
+proc plot_target {} {
+    set i [plot_at $::CX $::CY]
+    if {$i >= 0} { return $i }
+    return [expr {[llength [plot_list]] - 1}]
+}
+
+proc plot_set_at {i p} {
+    set plots [plot_list]
+    lset plots $i $p
+    set_plot_list $plots
+}
+
+# Checksum do netlist: o gráfico guarda o checksum da simulação que o gerou.
+proc doc_stamp {} {
+    if {$::STAMP_DOC ne $::DOC} {
+        set ::STAMP [zlib crc32 [netlist_text]]
+        set ::STAMP_DOC $::DOC
+    }
+    return $::STAMP
+}
+
+proc plot_outdated {p} {
+    expr {[dict get $p stamp] ne "" && [dict get $p stamp] ne [doc_stamp]}
+}
+
+# Pasta de dados de um esquemático: <arquivo>.vdata ao lado do .vsch.
+proc plot_dir_for {file} {
+    return "[file rootname $file].vdata"
+}
+
+# Variáveis do esquemático, mesmo quando a tela ativa é outra.
+proc schem_get {var} {
+    if {$::SCREEN eq "schem"} { return [set ::$var] }
+    return [dict get $::SCREENDATA schem $var]
+}
+
+proc schem_set {var val} {
+    if {$::SCREEN eq "schem"} { set ::$var $val } else { dict set ::SCREENDATA schem $var $val }
+}
+
+# Depois de uma simulação bem-sucedida: copia o .raw para a pasta de dados e
+# marca os gráficos com o checksum da simulação.
+proc plots_after_run {} {
+    set doc [schem_get DOC]
+    if {![dict exists $doc plots] || ![llength [dict get $doc plots]]} return
+    set file [schem_get FILE]
+    set dir [plot_dir_for $file]
+    file mkdir $dir
+    set dst [file join $dir run.raw]
+    file copy -force $::SIMRAW $dst
+    # Caminho relativo à pasta do esquemático, para o projeto poder ser movido.
+    set rel [file join [file tail $dir] run.raw]
+    set plots {}
+    foreach p [dict get $doc plots] {
+        dict set p data $rel
+        dict set p stamp $::SIMSTAMP
+        lappend plots $p
+    }
+    dict set doc plots $plots
+    schem_set DOC $doc
+}
+
+# Carrega (com cache) o .raw de um gráfico. Vazio se não há dados.
+# Caminho absoluto do .raw de um gráfico: relativo à pasta do esquemático.
+proc plot_data_path {rel} {
+    if {$rel eq ""} { return "" }
+    if {[file pathtype $rel] eq "absolute"} { return $rel }
+    return [file join [file dirname [schem_get FILE]] $rel]
+}
+
+proc plot_raw {rel} {
+    set path [plot_data_path $rel]
+    if {$path eq "" || ![file exists $path]} { return {} }
+    set key "$path:[file mtime $path]:[file size $path]"
+    if {[dict exists $::PLOTDATA $key]} { return [dict get $::PLOTDATA $key] }
+    if {[catch {
+        set fh [open $path rb]
+        set bytes [read $fh]
+        close $fh
+        set d [raw_parse $bytes]
+    }]} {
+        set d {}
+    }
+    dict set ::PLOTDATA $key $d
+    return $d
+}
+
+proc raw_column {d name} {
+    foreach v [dict get $d vars] {
+        if {[string tolower $v] eq [string tolower $name]} {
+            return [dict get [dict get $d cols] $v]
+        }
+    }
+    return {}
+}
+
+proc plot_vars {p} {
+    set d [plot_raw [dict get $p data]]
+    if {![dict size $d]} { return {} }
+    return [dict get $d vars]
+}
+
+# Valor de um ponto segundo o modo: lin (magnitude se complexo), db ou phase.
+proc trace_value {v mode} {
+    if {[llength $v] == 2} {
+        lassign $v re im
+        switch -- $mode {
+            db { set m [expr {hypot($re, $im)}]; return [expr {$m > 0 ? 20*log10($m) : -300.0}] }
+            phase { return [expr {atan2($im, $re) * 180.0 / acos(-1)}] }
+            default { return [expr {hypot($re, $im)}] }
+        }
+    }
+    switch -- $mode {
+        db { return [expr {$v != 0 ? 20*log10(abs($v)) : -300.0}] }
+        phase { return [expr {$v >= 0 ? 0.0 : 180.0}] }
+        default { return $v }
+    }
+}
+
+# Janela de visualização em X: zoom salvo ou faixa completa dos dados.
+proc plot_xrange {p} {
+    if {[llength [dict get $p xr]] == 2} { return [dict get $p xr] }
+    set d [plot_raw [dict get $p data]]
+    if {![dict size $d]} { return {0 1} }
+    set xs [raw_column $d [lindex [dict get $d vars] 0]]
+    set first [lindex $xs 0]
+    set last [lindex $xs end]
+    if {[llength $first] == 2} { set first [lindex $first 0]; set last [lindex $last 0] }
+    if {$first == $last} { return [list $first [expr {$first + 1}]] }
+    return [list $first $last]
+}
+
+# Reduz uma traça a no máximo nb faixas (min e max por faixa), preservando picos.
+# Retorna lista de {x ymin ymax}, com x no centro da faixa.
+proc plot_buckets {p name nb} {
+    set path [dict get $p data]
+    set mode [dict get $p mode]
+    lassign [plot_xrange $p] xa xb
+    set key "$path|$name|$mode|$xa|$xb|$nb"
+    if {[dict exists $::BUCKETCACHE $key]} { return [dict get $::BUCKETCACHE $key] }
+    set d [plot_raw $path]
+    if {![dict size $d]} { return {} }
+    set xs [raw_column $d [lindex [dict get $d vars] 0]]
+    set ys [raw_column $d $name]
+    if {![llength $ys]} { return {} }
+    array set mn {}
+    array set mx {}
+    set span [expr {$xb - $xa}]
+    set n [llength $xs]
+    for {set i 0} {$i < $n} {incr i} {
+        set x [lindex $xs $i]
+        if {[llength $x] == 2} { set x [lindex $x 0] }
+        if {$x < $xa || $x > $xb} continue
+        set b [expr {$span > 0 ? int(($x - $xa) / $span * $nb) : 0}]
+        if {$b >= $nb} { set b [expr {$nb - 1}] }
+        set y [trace_value [lindex $ys $i] $mode]
+        if {![info exists mn($b)] || $y < $mn($b)} { set mn($b) $y }
+        if {![info exists mx($b)] || $y > $mx($b)} { set mx($b) $y }
+    }
+    set out {}
+    for {set b 0} {$b < $nb} {incr b} {
+        if {![info exists mn($b)]} continue
+        set cx [expr {$xa + ($b + 0.5) * $span / $nb}]
+        lappend out [list $cx $mn($b) $mx($b)]
+    }
+    dict set ::BUCKETCACHE $key $out
+    return $out
+}
+
+# Índice do ponto mais próximo de x na primeira traça (eixo X).
+proc plot_nearest {p x} {
+    set d [plot_raw [dict get $p data]]
+    if {![dict size $d]} { return -1 }
+    set xs [raw_column $d [lindex [dict get $d vars] 0]]
+    set best -1
+    set bestd 1e300
+    set i 0
+    foreach v $xs {
+        set xv [expr {[llength $v] == 2 ? [lindex $v 0] : $v}]
+        set dd [expr {abs($xv - $x)}]
+        if {$dd < $bestd} { set bestd $dd; set best $i }
+        incr i
+    }
+    return $best
+}
+
+# Valor de uma traça no índice dado, no modo do gráfico.
+proc plot_value_at {p name idx} {
+    set d [plot_raw [dict get $p data]]
+    set ys [raw_column $d $name]
+    if {$idx < 0 || $idx >= [llength $ys]} { return "" }
+    return [trace_value [lindex $ys $idx] [dict get $p mode]]
+}
+
+proc plot_x_at {p idx} {
+    set d [plot_raw [dict get $p data]]
+    set xs [raw_column $d [lindex [dict get $d vars] 0]]
+    set v [lindex $xs $idx]
+    return [expr {[llength $v] == 2 ? [lindex $v 0] : $v}]
+}
+
+proc plot_csv {p} {
+    set d [plot_raw [dict get $p data]]
+    if {![dict size $d]} { return "" }
+    set xname [lindex [dict get $d vars] 0]
+    set names [dict get $p traces]
+    set lines [list [join [list $xname {*}$names] ,]]
+    set xs [raw_column $d $xname]
+    set cols {}
+    foreach t $names {
+        set ys [raw_column $d $t]
+        set vals {}
+        foreach y $ys { lappend vals [trace_value $y [dict get $p mode]] }
+        lappend cols $vals
+    }
+    set n [llength $xs]
+    for {set i 0} {$i < $n} {incr i} {
+        set row [list [expr {[llength [lindex $xs $i]] == 2 ? [lindex [lindex $xs $i] 0] : [lindex $xs $i]}]]
+        foreach c $cols { lappend row [lindex $c $i] }
+        lappend lines [join $row ,]
+    }
+    return [join $lines \n]\n
+}
+
+# Zoom em X centrado em x (fator < 1 aproxima). Limita à faixa completa.
+proc plot_zoom {i x dir} {
+    set p [lindex [plot_list] $i]
+    lassign [plot_full_range $p] fa fb
+    lassign [plot_xrange $p] a b
+    set f [expr {$dir > 0 ? 0.8 : 1.25}]
+    set na [expr {$x - ($x - $a) * $f}]
+    set nb [expr {$x + ($b - $x) * $f}]
+    if {$na < $fa} { set na $fa }
+    if {$nb > $fb} { set nb $fb }
+    if {$nb - $na <= 0} return
+    dict set p xr [list $na $nb]
+    plot_set_at $i $p
+}
+
+proc plot_full_range {p} {
+    dict set p xr {}
+    return [plot_xrange $p]
+}
+
+# Mapeamento X do gráfico em unidades do esquemático.
+proc plot_sx_of {p x} {
+    lassign [plot_xrange $p] a b
+    set w [expr {[dict get $p w] - $::PLOT_ML - $::PLOT_MR}]
+    set span [expr {$b - $a}]
+    if {$span == 0} { return [expr {[dict get $p x] + $::PLOT_ML}] }
+    return [expr {[dict get $p x] + $::PLOT_ML + ($x - $a) / $span * $w}]
+}
+
+proc plot_x_of_sch {p sx_val} {
+    lassign [plot_xrange $p] a b
+    set w [expr {[dict get $p w] - $::PLOT_ML - $::PLOT_MR}]
+    return [expr {$a + ($sx_val - [dict get $p x] - $::PLOT_ML) / double($w) * ($b - $a)}]
+}
+
+proc need_schem_screen {} {
+    if {$::SCREEN eq "schem"} { return 1 }
+    set ::MSG "gráficos ficam no esquemático (use :schem)"
+    return 0
+}
+
+# Comandos de gráfico (chamados pelo editor).
+proc plot_cmd_trace {names} {
+    if {![need_schem_screen]} return
+    set i [plot_target]
+    if {$i < 0} { set ::MSG "crie um gráfico com :plot"; return }
+    set p [lindex [plot_list] $i]
+    if {![llength $names]} {
+        set vars [plot_vars $p]
+        set ::MSG [expr {[llength $vars] ? "variáveis: [join $vars {, }]" : "sem dados: rode :run antes"}]
+        return
+    }
+    push_undo
+    foreach n $names {
+        if {$n ni [dict get $p traces]} { dict lappend p traces $n }
+    }
+    plot_set_at $i $p
+    set ::MSG "traços: [join [dict get $p traces] {, }]"
+}
+
+proc plot_cmd_mode {m} {
+    if {![need_schem_screen]} return
+    if {[lsearch -exact {lin db phase} $m] < 0} { set ::MSG "modos: lin, db, phase"; return }
+    set i [plot_target]
+    if {$i < 0} { set ::MSG "crie um gráfico com :plot"; return }
+    set p [lindex [plot_list] $i]
+    dict set p mode $m
+    plot_set_at $i $p
+    set ::MSG "modo: $m"
+}
+
+proc plot_cmd_xlim {a b} {
+    if {![need_schem_screen]} return
+    if {![string is double -strict $a] || ![string is double -strict $b] || $a >= $b} {
+        set ::MSG "uso: :xlim INICIO FIM"
+        return
+    }
+    set i [plot_target]
+    if {$i < 0} { set ::MSG "crie um gráfico com :plot"; return }
+    set p [lindex [plot_list] $i]
+    dict set p xr [list $a $b]
+    plot_set_at $i $p
+}
+
+proc plot_cmd_csv {path} {
+    if {![need_schem_screen]} return
+    set i [plot_target]
+    if {$i < 0} { set ::MSG "crie um gráfico com :plot"; return }
+    set text [plot_csv [lindex [plot_list] $i]]
+    if {$text eq ""} { set ::MSG "sem dados para exportar"; return }
+    if {[catch {open $path w} f]} { set ::MSG "erro: $f"; return }
+    puts -nonewline $f $text
+    close $f
+    set ::MSG "csv: $path"
+}
+
+proc set_cursor {i which x} {
+    dict set ::PLOTCUR "$i$which" $x
+}
+
+proc get_cursor {i which} {
+    if {[dict exists $::PLOTCUR "$i$which"]} { return [dict get $::PLOTCUR "$i$which"] }
+    return ""
+}
+
+proc plot_readout {i} {
+    set p [lindex [plot_list] $i]
+    set out {}
+    set xa [get_cursor $i A]
+    set xb [get_cursor $i B]
+    set xname [lindex [plot_vars $p] 0]
+    if {$xa ne ""} {
+        set ia [plot_nearest $p $xa]
+        lappend out "A $xname=[format %.4g [plot_x_at $p $ia]]"
+        foreach t [dict get $p traces] { lappend out "$t=[format %.4g [plot_value_at $p $t $ia]]" }
+    }
+    if {$xb ne ""} {
+        set ib [plot_nearest $p $xb]
+        lappend out "B $xname=[format %.4g [plot_x_at $p $ib]]"
+    }
+    if {$xa ne "" && $xb ne ""} { lappend out "dX=[format %.4g [expr {$xb - $xa}]]" }
+    return [join $out "  "]
+}
+
+}

@@ -72,11 +72,11 @@ proc next_ref {type} {
 
 set ::MOVES [dict create h {-1 0} j {0 1} k {0 -1} l {1 0} H {-5 0} J {0 5} K {0 -5} L {5 0}]
 
-set ::VERSION "0.2.0-dev"
+set ::VERSION "0.2.0"
 set ::FORMAT 2
 
 # Variáveis que pertencem a cada tela (esquemático ou símbolo).
-set ::SCREEN_VARS {DOC UNDO REDO NEXT SELSYMS SELWIRES SEL CX CY OX OY ZI Z FILE MODE}
+set ::SCREEN_VARS {DOC UNDO REDO NEXT SELSYMS SELWIRES SEL CX CY OX OY ZI Z FILE MODE TOOL}
 
 proc init_state {} {
     set ::G 10
@@ -99,6 +99,10 @@ proc init_state {} {
     set ::SELWIRES {}
     set ::CLIP [dict create syms {} wires {}]
     set ::DRAG 0
+    set ::DRAWING 0
+    set ::DX0 0
+    set ::DY0 0
+    set ::TOOL select
     set ::LASTX 0
     set ::LASTY 0
     set ::RBON 0

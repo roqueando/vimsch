@@ -24,14 +24,7 @@ proc th_ngspice {} {
     return $out
 }
 
-proc th_meas {out name} {
-    if {![regexp -line "^$name\\s*=\\s*(\\S+)" $out -> v]} { return "sem medida: $name" }
-    return $v
-}
 
-proc th_close {a b tol} {
-    expr {abs($a - $b) <= $tol}
-}
 
 tcltest::test netlist-divisor-linhas {netlist do divisor tem os elementos e os nós esperados} -setup {
     ::vs::reset

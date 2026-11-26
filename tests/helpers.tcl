@@ -29,3 +29,21 @@ proc th_wire {segs} {
 proc th_place_r {} {
     ::vs::add_sym R 0 0
 }
+
+proc th_raw_binary {vals} {
+    set head "Title: t\nPlotname: Transient Analysis\nFlags: real\nNo. Variables: 2\nNo. Points: [expr {[llength $vals]/2}]\nVariables:\n\t0\ttime\ttime\n\t1\tv(out)\tvoltage\nBinary:\n"
+    return $head[binary format d* $vals]
+}
+
+proc th_meas {out name} {
+    if {![regexp -line "^$name\\s*=\\s*(\\S+)" $out -> v]} { return "sem medida: $name" }
+    return $v
+}
+proc th_close {a b tol} {
+    expr {abs($a - $b) <= $tol}
+}
+
+proc th_meas_last {name} {
+    if {[dict exists $::SIMRES $name]} { return [dict get $::SIMRES $name] }
+    return 0
+}

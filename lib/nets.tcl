@@ -121,11 +121,18 @@ proc compute_nets {} {
     for {set j 0} {$j < [llength $pins]} {incr j} {
         set pl [lindex $pins $j]
         lassign [split [lindex $pl 1] ,] px py
-        set hasWire 0
-        foreach n [dict get $at [lindex $pl 1]] {
-            if {[string index $n 0] eq "s"} { set hasWire 1 }
+        # Conectado: tem fio, rótulo no ponto ou outro pino encostado nele.
+        set connected 0
+        set nodesHere [dict get $at [lindex $pl 1]]
+        foreach n $nodesHere {
+            if {[string index $n 0] eq "s"} { set connected 1 }
         }
-        if {!$hasWire} { lappend warns [list "pino não conectado: [lindex $pl 0]" $px $py] }
+        if {[llength $nodesHere] > 1} { set connected 1 }
+        foreach lb [label_list] {
+            lassign $lb lname lx ly
+            if {"$lx,$ly" eq [lindex $pl 1]} { set connected 1 }
+        }
+        if {!$connected} { lappend warns [list "pino não conectado: [lindex $pl 0]" $px $py] }
         dict lappend ::NETPINS [dict get $rootname [uf_find p$j]] [lindex $pl 0]
     }
     set ::WARNS $warns

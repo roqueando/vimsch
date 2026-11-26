@@ -1,5 +1,5 @@
 * vimsch
-R1 VDD Vout 1k
+R1 Vout VDD 1k
 R2 Vout 0 1k
 .tran 1u 50m uic
 .end

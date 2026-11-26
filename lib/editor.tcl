@@ -105,6 +105,7 @@ proc finish_move {} {
 
 proc run_cmd {c} {
     lassign $c name arg
+    set rest [string trim [string range $c [string length $name] end]]
     set target [expr {$arg ne "" ? $arg : $::FILE}]
     switch -- $name {
         w { set ::MSG [save_doc $target] }
@@ -123,7 +124,35 @@ proc run_cmd {c} {
             set ::MSG "rótulo $arg"
         }
         unlabel { remove_label_here }
-        symbol { switch_screen symbol }
+        symbol {
+            if {$arg eq ""} { switch_screen symbol } else { open_symbol $arg }
+        }
+        meta {
+            if {![need_symbol_screen]} return
+            if {![regexp {^(\S+)\s*(.*)$} $rest -> key val]} { set ::MSG "uso: :meta CHAVE VALOR"; return }
+            set_meta $key $val
+        }
+        pin {
+            if {![need_symbol_screen]} return
+            place_pin $arg $::CX $::CY
+        }
+        unpin {
+            if {![need_symbol_screen]} return
+            remove_pin_here
+        }
+        tool {
+            if {![need_symbol_screen]} return
+            set_tool $arg
+        }
+        check {
+            if {![need_symbol_screen]} return
+            set problems [symbol_problems]
+            set ::MSG [expr {[llength $problems] ? "problemas: [join $problems {; }]" : "símbolo ok"}]
+        }
+        save {
+            if {![need_symbol_screen]} return
+            set ::MSG [save_symbol]
+        }
         schem { switch_screen schem }
         version { set ::MSG "vimsch $::VERSION (formato $::FORMAT)" }
         add {
@@ -145,6 +174,38 @@ proc run_cmd {c} {
             dict set ::DOC sim {}
             set ::MSG "diretivas removidas"
         }
+        run { sim_start }
+        plot {
+            if {[need_schem_screen]} { plot_add $::CX $::CY }
+        }
+        unplot {
+            if {[need_schem_screen]} {
+                set i [plot_at $::CX $::CY]
+                if {$i < 0} { set ::MSG "nenhum gráfico aqui" } else {
+                    push_undo
+                    set plots [plot_list]
+                    set_plot_list [lreplace $plots $i $i]
+                    set ::MSG "gráfico removido"
+                }
+            }
+        }
+        trace { plot_cmd_trace [regexp -all -inline {\S+} $rest] }
+        mode { plot_cmd_mode $rest }
+        xlim {
+            lassign [regexp -all -inline {\S+} $rest] a b
+            plot_cmd_xlim $a $b
+        }
+        xfit {
+            if {[need_schem_screen]} {
+                set i [plot_target]
+                if {$i < 0} { set ::MSG "crie um gráfico com :plot" } else {
+                    set p [lindex [plot_list] $i]
+                    dict set p xr {}
+                    plot_set_at $i $p
+                }
+            }
+        }
+        csv { plot_cmd_csv [expr {$rest ne "" ? $rest : "[file rootname $::FILE].csv"}] }
         export {
             if {$arg ne ""} { set target $arg } else { set target "[file rootname $::FILE].cir" }
             set ::MSG [export_netlist $target]
@@ -196,7 +257,9 @@ proc normal_key {key} {
         u { undo }
         C-r { redo }
         z { set ::MODE Z; set ::MSG "zoom/pan: h j k l move | + - zoom | 0 reset" }
-        Escape { clear_selection; set ::MSG "" }
+        Escape {
+            if {$::SIMBUSY} { sim_cancel "usuário" } else { clear_selection; set ::MSG "" }
+        }
         : { set ::MODE C; set ::CMD "" }
         / { set ::MODE S; set ::SBUF "" }
         * {
@@ -304,6 +367,23 @@ proc mouse_move {px py} {
 
 proc mouse_press {px py} {
     lassign [from_px $px $py] ::CX ::CY
+    if {$::SCREEN eq "schem" && $::MODE eq "N"} {
+        set i [plot_at $::CX $::CY]
+        if {$i >= 0} {
+            set_cursor $i A [plot_x_of_sch [lindex [plot_list] $i] $::CX]
+            return
+        }
+    }
+    if {$::SCREEN eq "symbol" && $::MODE eq "N" && $::TOOL ne "select"} {
+        if {$::TOOL eq "pin"} {
+            place_pin "" $::CX $::CY
+        } else {
+            set ::DRAWING 1
+            set ::DX0 $::CX
+            set ::DY0 $::CY
+        }
+        return
+    }
     if {$::MODE eq "N"} {
         if {[pin_at $::CX $::CY] ne ""} {
             begin_wire $::CX $::CY
@@ -333,6 +413,23 @@ proc mouse_press {px py} {
     }
 }
 
+# Botão direito: cursor B no gráfico sob o ponteiro.
+proc mouse_b_press {px py} {
+    lassign [from_px $px $py] ::CX ::CY
+    set i [plot_at $::CX $::CY]
+    if {$i >= 0} { set_cursor $i B [plot_x_of_sch [lindex [plot_list] $i] $::CX] }
+}
+
+# Roda do mouse: zoom no gráfico sob o ponteiro, ou no esquemático.
+proc wheel_event {dir} {
+    set i [plot_at $::CX $::CY]
+    if {$::SCREEN eq "schem" && $i >= 0} {
+        plot_zoom $i [plot_x_of_sch [lindex [plot_list] $i] $::CX] $dir
+    } else {
+        zoom_by $dir
+    }
+}
+
 proc mouse_drag {px py} {
     lassign [from_px $px $py] ::CX ::CY
     if {$::DRAG} {
@@ -347,6 +444,10 @@ proc mouse_drag {px py} {
 }
 
 proc mouse_release {} {
+    if {$::DRAWING} {
+        commit_shape $::TOOL $::DX0 $::DY0 $::CX $::CY
+        set ::DRAWING 0
+    }
     if {$::DRAG} {
         normalize_wires
         sync_selection

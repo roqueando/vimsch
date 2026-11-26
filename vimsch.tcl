@@ -3,11 +3,13 @@
 # uso: wish vimsch.tcl [arquivo.vsch]
 
 set here [file dirname [file normalize [info script]]]
-foreach f {model geom nets ops editor netlist render} {
+foreach f {model geom nets ops editor netlist symedit spice plot render} {
     source [file join $here lib $f.tcl]
 }
 
 if {[llength $argv]} { set ::FILE [lindex $argv 0] }
+
+vs::load_user_library
 
 proc after_event {} {
     wm title . "vimsch $::VERSION - [vs::screen_title]"
@@ -42,10 +44,17 @@ proc on_release {} {
 
 proc on_wheel {dir x y} {
     vs::mouse_move $x $y
-    vs::zoom_by $dir
+    vs::wheel_event $dir
     after_event
 }
 
+proc on_press_b {x y} {
+    vs::mouse_b_press $x $y
+    after_event
+}
+
+proc on_sim_state {args} { after_event }
+trace add variable ::SIMBUSY write on_sim_state
 wm title . "vimsch"
 canvas .c -width $::CW -height $::CH -background #1e1e2e -highlightthickness 0
 label .s -textvariable ::STATUS -anchor w -font TkFixedFont -background #181825 -foreground #cdd6f4
@@ -57,6 +66,7 @@ bind .c <Motion> {on_motion %x %y}
 bind .c <ButtonPress-1> {on_press %x %y}
 bind .c <B1-Motion> {on_drag %x %y}
 bind .c <ButtonRelease-1> {on_release}
+bind .c <Button-3> {on_press_b %x %y}
 bind .c <Button-4> {on_wheel 1 %x %y}
 bind .c <Button-5> {on_wheel -1 %x %y}
 bind .c <MouseWheel> {on_wheel [expr {%D > 0 ? 1 : -1}] %x %y}

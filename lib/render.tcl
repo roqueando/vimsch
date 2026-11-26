@@ -73,6 +73,113 @@ proc draw_warnings {} {
     }
 }
 
+proc draw_symbol_screen {} {
+    .c create line [sx -6] [sy 0] [sx 6] [sy 0] -fill #6c7086
+    .c create line [sx 0] [sy -6] [sx 0] [sy 6] -fill #6c7086
+    foreach p [doc_pins] {
+        lassign $p n x y
+        .c create oval [expr {[sx $x]-4}] [expr {[sy $y]-4}] [expr {[sx $x]+4}] [expr {[sy $y]+4}] -fill #f5c2e7 -outline ""
+        .c create text [sx $x] [expr {[sy $y]-10}] -text $n -fill #f5c2e7
+    }
+    if {$::DRAWING} {
+        foreach s [shape_segments $::TOOL $::DX0 $::DY0 $::CX $::CY] { draw_seg $s #fab387 {4 4} }
+    }
+}
+
+proc draw_sim_log {} {
+    foreach e $::SIMLOG {
+        lassign $e level msg x y
+        if {$x eq ""} continue
+        set cx [sx $x]
+        set cy [sy $y]
+        set col [expr {$level eq "erro" ? "#f38ba8" : "#f9e2af"}]
+        .c create line [expr {$cx-7}] [expr {$cy-7}] [expr {$cx+7}] [expr {$cy+7}] -fill $col -width 2
+        .c create line [expr {$cx-7}] [expr {$cy+7}] [expr {$cx+7}] [expr {$cy-7}] -fill $col -width 2
+    }
+}
+
+proc draw_plot {i p} {
+    set x0 [dict get $p x]
+    set y0 [dict get $p y]
+    set w [dict get $p w]
+    set h [dict get $p h]
+    .c create rectangle [sx $x0] [sy $y0] [sx [expr {$x0 + $w}]] [sy [expr {$y0 + $h}]] -outline #585b70
+    set title "plot [expr {$i + 1}]"
+    set vars [plot_vars $p]
+    if {![llength $vars]} {
+        .c create text [sx [expr {$x0 + $w/2}]] [sy [expr {$y0 + $h/2}]] -text "sem dados: rode :run" -fill #6c7086
+        .c create text [sx [expr {$x0 + 4}]] [sy [expr {$y0 + 2}]] -text $title -fill #a6adc8 -anchor nw
+        return
+    }
+    if {[llength [dict get $p traces]]} { append title " " [join [dict get $p traces] {, }] }
+    if {[plot_outdated $p]} { append title " (desatualizado)" }
+    if {[dict get $p mode] ne "lin"} { append title " [dict get $p mode]" }
+    .c create text [sx [expr {$x0 + 4}]] [sy [expr {$y0 + 2}]] -text $title -fill #a6adc8 -anchor nw
+
+    set ax0 [expr {$x0 + $::PLOT_ML}]
+    set ax1 [expr {$x0 + $w - $::PLOT_MR}]
+    set ay0 [expr {$y0 + $::PLOT_MT}]
+    set ay1 [expr {$y0 + $h - $::PLOT_MB}]
+    .c create rectangle [sx $ax0] [sy $ay0] [sx $ax1] [sy $ay1] -outline #45475a
+    set nb [expr {max(20, int(($ax1 - $ax0) * $::Z))}]
+    set series {}
+    set lo ""
+    set hi ""
+    foreach t [dict get $p traces] {
+        set b [plot_buckets $p $t $nb]
+        lappend series $b
+        foreach e $b {
+            lassign $e bx mn mx
+            if {$lo eq "" || $mn < $lo} { set lo $mn }
+            if {$hi eq "" || $mx > $hi} { set hi $mx }
+        }
+    }
+    if {$lo eq ""} {
+        set lo 0
+        set hi 1
+    }
+    if {$hi == $lo} { set lo [expr {$lo - 1}]; set hi [expr {$hi + 1}] }
+    lassign [plot_xrange $p] xa xb
+    .c create text [sx [expr {$ax0 - 2}]] [sy $ay0] -text [format %.3g $hi] -anchor ne -fill #6c7086
+    .c create text [sx [expr {$ax0 - 2}]] [sy $ay1] -text [format %.3g $lo] -anchor se -fill #6c7086
+    .c create text [sx $ax0] [sy [expr {$ay1 + 1}]] -text [format %.3g $xa] -anchor nw -fill #6c7086
+    .c create text [sx $ax1] [sy [expr {$ay1 + 1}]] -text [format %.3g $xb] -anchor ne -fill #6c7086
+
+    set k 0
+    foreach t [dict get $p traces] {
+        set col [lindex $::PLOT_COLORS [expr {$k % [llength $::PLOT_COLORS]}]]
+        set pts {}
+        foreach e [lindex $series $k] {
+            lassign $e bx mn mx
+            set px [plot_sx_of $p $bx]
+            set ymn [expr {$ay1 - ($mn - $lo) / ($hi - $lo) * ($ay1 - $ay0)}]
+            set ymx [expr {$ay1 - ($mx - $lo) / ($hi - $lo) * ($ay1 - $ay0)}]
+            .c create line [sx $px] [sy $ymn] [sx $px] [sy $ymx] -fill $col
+            lappend pts [sx $px] [sy [expr {($ymn + $ymx) / 2.0}]]
+        }
+        if {[llength $pts] >= 4} { .c create line {*}$pts -fill $col }
+        .c create text [sx [expr {$x0 + $w - 4}]] [sy [expr {$y0 + 2 + 10 * $k}]] -text $t -fill $col -anchor ne
+        incr k
+    }
+    foreach which {A B} {
+        set cx [get_cursor $i $which]
+        if {$cx eq ""} continue
+        set px [plot_sx_of $p $cx]
+        .c create line [sx $px] [sy $ay0] [sx $px] [sy $ay1] -fill #f9e2af -dash {2 2}
+    }
+    if {[get_cursor $i A] ne "" || [get_cursor $i B] ne ""} {
+        .c create text [sx [expr {$x0 + 4}]] [sy [expr {$y0 + $h - 2}]] -text [plot_readout $i] -fill #f9e2af -anchor sw
+    }
+}
+
+proc draw_plots {} {
+    set i 0
+    foreach p [plot_list] {
+        draw_plot $i $p
+        incr i
+    }
+}
+
 proc draw_band {x0 y0 x1 y1} {
     .c create rectangle [sx $x0] [sy $y0] [sx $x1] [sy $y1] -outline #f9e2af -dash {4 4}
 }
@@ -91,6 +198,8 @@ proc status_text {cur} {
         lappend info "net:$cur [join $pl ,]"
     }
     if {[llength $::WARNS]} { lappend info "avisos:[llength $::WARNS]" }
+    if {$::SIMBUSY} { lappend info "simulando" }
+    if {$::SCREEN eq "symbol"} { lappend info "ferramenta:$::TOOL" }
     return [format " %-7s x=%-5d y=%-5d %s | %s" [dict get $names $::MODE] $::CX $::CY [join $info "  "] $::MSG]
 }
 
@@ -118,6 +227,9 @@ proc redraw {} {
     dict for {id d} [dict get $::DOC syms] { draw_sym $id $d }
     draw_labels
     draw_warnings
+    draw_sim_log
+    if {$::SCREEN eq "schem"} { draw_plots }
+    if {$::SCREEN eq "symbol"} { draw_symbol_screen }
 
     if {$::MODE eq "V" || $::RBON} { draw_band $::VX $::VY $::CX $::CY }
 

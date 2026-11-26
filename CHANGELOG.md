@@ -1,0 +1,63 @@
+# Changelog
+
+## 0.2.0
+
+Primeira versão com simulação e gráficos integrados.
+
+### Adicionado
+
+- **Editor de símbolos** (tela de símbolo, `:symbol NOME` / `:schem`).
+  Ferramentas de linha, retângulo, círculo e pino; `:meta` para nome, prefixo, valor padrão,
+  alimentação, template SPICE e modelo de transistor; `:check` para validar; `:save` para gravar
+  em `~/.vimsch/symbols`.
+- **Biblioteca de símbolos** ampliada: indutor (L), fontes de tensão (V) e corrente (I),
+  op-amp (OPAMP), transistores NMOS e PMOS.
+- **Execução do ngspice** em segundo plano: `:run`, cancelamento com `Esc` e tempo limite.
+  Medidas `.meas` aparecem na linha de status.
+- **Leitor de `.raw`** (ASCII e binário, análises reais e complexas).
+- **Log do ngspice ligado ao esquemático**: erros e avisos aparecem como marcadores na posição
+  do nó ou componente citado.
+- **Gráficos no esquemático**: `:plot`, `:unplot`, `:trace`, `:mode lin|db|phase`, `:xlim`,
+  `:xfit`, `:csv`. Zoom com a roda do mouse, cursores A (clique) e B (botão direito), leitura
+  dos cursores e decimação por faixas que preserva picos.
+- **Dados de simulação ao lado do esquemático** (`<esquema>.vdata/run.raw`), com caminho relativo.
+  Gráficos mostram `(desatualizado)` quando o circuito muda depois da última simulação.
+- **Exemplos** em `examples/`: divisor resistivo, inversor com op-amp e filtro RC com gráfico.
+  Cada um tem teste de regressão com resultado conhecido.
+- **Formato de arquivo versão 2**, com migração automática de arquivos sem versão e validação
+  na carga. Arquivo malformado é recusado sem alterar o documento aberto.
+- Comandos `:version`, `:grid`, `:export`, `:sim`, `:simclear`, `:warn`.
+- Documentação: `README.md`, `docs/TUTORIAL.md`, este changelog.
+- Benchmark em `tests/bench.tcl` (não faz parte da suíte).
+
+### Alterado
+
+- Lógica separada da interface: os módulos em `lib/` não dependem de Tk, exceto `render.tcl`.
+  A suíte de testes roda com `tclsh tests/all.tcl`.
+
+### Corrigido
+
+- O cálculo de nets é feito só quando o documento muda (o redesenho continua a cada evento).
+- Ids de símbolos não se repetem depois de abrir um arquivo.
+- Um símbolo colado não substitui outro existente.
+- `:export` sem argumento: uma expressão mal formada impedia o comando de rodar. Agora usa o nome do esquemático com extensão `.cir`.
+- Simulações com `-r` no ngspice perdiam as medidas `.meas`: o raw agora é gravado por bloco de controle.
+
+### Conhecido
+
+- Não há exportação em PNG ou SVG; só CSV.
+- Escala logarítmica nos eixos do gráfico ainda não existe.
+- Não há como mover ou redimensionar um gráfico (só criar e remover).
+- Não há como remover um sinal de um gráfico.
+- Análises `.ac` com gráfico ainda não foram testadas de ponta a ponta (os modos dB e fase já estão prontos).
+- Não há importação do formato `.sch` do xschem.
+
+## 0.1.0
+
+Primeiro MVP, sem interface de símbolo nem gráficos.
+
+- Editor de esquemático com modos estilo vim (normal, fio, mover, visual, comando, busca) e
+  mouse para ligações.
+- Fios com junção automática, nets calculadas, busca por net e por pino.
+- Biblioteca de símbolos em `lib/symbols/` (R, C, GND, VDD).
+- Exportação de netlist SPICE e validação com `ngspice -b`.
