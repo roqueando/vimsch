@@ -72,8 +72,8 @@ proc next_ref {type} {
 
 set ::MOVES [dict create h {-1 0} j {0 1} k {0 -1} l {1 0} H {-5 0} J {0 5} K {0 -5} L {5 0}]
 
-set ::VERSION "0.2.0"
-set ::FORMAT 2
+set ::VERSION "0.3.0-dev"
+set ::FORMAT 3
 
 # Variáveis que pertencem a cada tela (esquemático ou símbolo).
 set ::SCREEN_VARS {DOC UNDO REDO NEXT SELSYMS SELWIRES SEL CX CY OX OY ZI Z FILE MODE TOOL}
@@ -122,6 +122,8 @@ proc init_state {} {
     set ::HNOW ""
     set ::HNOWH 50
     set ::HFOCUS 0
+    set ::MODELOPEN 0
+    set ::MTEST ""
     set ::HDRAG 0
     set ::HDX 0
     set ::HDY 0
@@ -144,7 +146,7 @@ proc init_state {} {
 }
 
 proc new_doc {} {
-    dict create version $::FORMAT syms [dict create] wires {} labels {} sim {}
+    dict create version $::FORMAT syms [dict create] wires {} labels {} sim {} models [dict create]
 }
 
 proc reset {} {
@@ -198,7 +200,7 @@ proc validate_doc {doc} {
 # Completa arquivos antigos (sem versão) com os campos do formato atual.
 proc migrate_doc {doc} {
     if {[dict exists $doc version] && [dict get $doc version] >= $::FORMAT} { return $doc }
-    foreach {k def} {labels {} sim {}} {
+    foreach {k def} {labels {} sim {} models {}} {
         if {![dict exists $doc $k]} { dict set doc $k $def }
     }
     set counter [dict create]

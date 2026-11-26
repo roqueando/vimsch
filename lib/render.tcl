@@ -198,6 +198,7 @@ proc status_text {cur} {
         lappend info "net:$cur [join $pl ,]"
     }
     if {[llength $::WARNS]} { lappend info "avisos:[llength $::WARNS]" }
+    if {$::MODELOPEN} { lappend info "modelo:[dict get $::MODEL nome]" }
     if {$::SIMBUSY} { lappend info "simulando" }
     if {$::SCREEN eq "symbol"} { lappend info "ferramenta:$::TOOL" }
     return [format " %-7s x=%-5d y=%-5d %s | %s" [dict get $names $::MODE] $::CX $::CY [join $info "  "] $::MSG]
@@ -253,6 +254,103 @@ proc draw_help {} {
     .c create rectangle $x0 $y0 $x1 $y1 -outline [expr {$::HFOCUS ? "#f9e2af" : "#89b4fa"}] -width 2
 }
 
+# Formulário de modelo: caixa centralizada sobre o esquemático. Modal: não se move.
+proc draw_model_modal {} {
+    set m $::MODEL
+    set t [dict get $m type]
+    set n [llength [dict get $::MTYPES $t params]]
+    set w 880
+    set h [expr {64 + $n * 20 + 60}]
+    set x0 [expr {($::CW - $w) / 2}]
+    set y0 [expr {($::CH - $h) / 2}]
+    .c create rectangle 0 0 $::CW $::CH -fill #11111b -stipple gray50 -outline ""
+    .c create rectangle $x0 $y0 [expr {$x0 + $w}] [expr {$y0 + $h}] -fill #181825 -outline #cba6f7 -width 2
+    set x [expr {$x0 + 16}]
+    .c create text $x [expr {$y0 + 14}] -text "modelo [dict get $m nome] ($t): [dict get $::MTYPES $t label]" \
+        -anchor nw -fill #cba6f7 -font TkFixedFont
+    .c create text $x [expr {$y0 + 40}] -text [format "%-10s %-14s %-14s %-8s %s" parâmetro valor padrão unidade descrição] \
+        -anchor nw -fill #6c7086 -font TkFixedFont
+    set i 0
+    foreach p [dict get $::MTYPES $t params] {
+        lassign $p pn pdef pun pdesc
+        set y [expr {$y0 + 64 + $i * 20}]
+        if {$i == [dict get $m linha]} {
+            .c create rectangle [expr {$x0 + 8}] [expr {$y - 2}] [expr {$x0 + $w - 8}] [expr {$y + 16}] -fill #313244 -outline ""
+        }
+        set valor [expr {[dict exists $m params $pn] ? [dict get $m params $pn] : "-"}]
+        set padrao [expr {$pdef eq "" ? "∞" : $pdef}]
+        .c create text $x $y -text [format "%-10s %-14s %-14s %-8s %s" $pn $valor $padrao $pun $pdesc] \
+            -anchor nw -fill [expr {[dict exists $m params $pn] ? "#a6e3a1" : "#cdd6f4"}] -font TkFixedFont
+        incr i
+    }
+    .c create text $x [expr {$y0 + 64 + $i * 20 + 8}] -text [model_card [dict get $m nome] $t [dict get $m params]] \
+        -anchor nw -fill #94e2d5 -font TkFixedFont -width [expr {$w - 32}]
+    .c create text $x [expr {$y0 + $h - 22}] \
+        -text {j/k escolhe  Enter edita  x volta ao padrão  :w grava na biblioteca  Esc guarda e fecha} \
+        -anchor nw -fill #6c7086 -font TkFixedFont
+}
+
+# Gráfico do teste de modelo: caixa centralizada por cima do modal. Diodo em escala log.
+proc draw_model_test {} {
+    set g $::MTEST
+    set w 720
+    set h 420
+    set x0 [expr {($::CW - $w) / 2}]
+    set y0 [expr {($::CH - $h) / 2}]
+    .c create rectangle $x0 $y0 [expr {$x0 + $w}] [expr {$y0 + $h}] -fill #181825 -outline #94e2d5 -width 2
+    .c create text [expr {$x0 + 16}] [expr {$y0 + 12}] -text [dict get $g titulo] -anchor nw -fill #94e2d5 -font TkFixedFont
+    .c create text [expr {$x0 + 16}] [expr {$y0 + 34}] -text [dict get $g msg] -anchor nw -fill #f9e2af -font TkFixedFont
+    set ax0 [expr {$x0 + 90}]
+    set ax1 [expr {$x0 + $w - 30}]
+    set ay0 [expr {$y0 + 88}]
+    set ay1 [expr {$y0 + $h - 60}]
+    .c create rectangle $ax0 $ay0 $ax1 $ay1 -outline #45475a
+    set log [dict get $g log]
+    set xs {}
+    set ys {}
+    foreach {x y} [dict get $g pontos] {
+        set v [expr {abs($y)}]
+        if {$log} {
+            if {$v < 1e-15} continue
+            set v [expr {log10($v)}]
+        }
+        lappend xs $x
+        lappend ys $v
+    }
+    if {[llength $xs] < 2} {
+        .c create text $ax0 $ay0 -text "sem pontos para plotar" -anchor nw -fill #6c7086 -font TkFixedFont
+        return
+    }
+    set xa [lindex [lsort -real $xs] 0]
+    set xb [lindex [lsort -real $xs] end]
+    set ya [lindex [lsort -real $ys] 0]
+    set yb [lindex [lsort -real $ys] end]
+    if {$xb == $xa} { set xb [expr {$xa + 1}] }
+    if {$yb == $ya} { set yb [expr {$ya + 1}] }
+    set pts {}
+    foreach x $xs y $ys {
+        lappend pts [expr {$ax0 + ($x - $xa) / ($xb - $xa) * ($ax1 - $ax0)}] \
+            [expr {$ay1 - ($y - $ya) / ($yb - $ya) * ($ay1 - $ay0)}]
+    }
+    .c create line {*}$pts -fill #a6e3a1 -width 2
+    if {$log} {
+        set rotY [format {%.0e} [expr {pow(10, $yb)}]]
+        set rotB [format {%.0e} [expr {pow(10, $ya)}]]
+        set eixoY "log10 |I| (A)"
+    } else {
+        set rotY [format %.3g $yb]
+        set rotB [format %.3g $ya]
+        set eixoY "|I| (A)"
+    }
+    .c create text [expr {$ax0 - 6}] $ay0 -text $rotY -anchor ne -fill #6c7086 -font TkFixedFont
+    .c create text [expr {$ax0 - 6}] $ay1 -text $rotB -anchor se -fill #6c7086 -font TkFixedFont
+    .c create text $ax0 [expr {$ay1 + 6}] -text [format %.3g $xa] -anchor nw -fill #6c7086 -font TkFixedFont
+    .c create text $ax1 [expr {$ay1 + 6}] -text [format %.3g $xb] -anchor ne -fill #6c7086 -font TkFixedFont
+    .c create text [expr {($ax0 + $ax1) / 2}] [expr {$ay1 + 26}] -text [dict get $g xl] -anchor n -fill #a6adc8 -font TkFixedFont
+    .c create text $ax0 [expr {$ay0 - 16}] -text $eixoY -anchor sw -fill #a6adc8 -font TkFixedFont
+    .c create text [expr {$x0 + 16}] [expr {$y0 + $h - 22}] -text {Esc ou q fecha o gráfico} -anchor nw -fill #6c7086 -font TkFixedFont
+}
+
 proc redraw {} {
     .c delete all
     ensure_nets
@@ -287,6 +385,8 @@ proc redraw {} {
     set r 6
     .c create rectangle [expr {[sx $::CX]-$r}] [expr {[sy $::CY]-$r}] [expr {[sx $::CX]+$r}] [expr {[sy $::CY]+$r}] -outline $cc -width 2
 
+    if {$::MODELOPEN} { draw_model_modal }
+    if {$::MTEST ne ""} { draw_model_test }
     if {$::HELPOPEN} { draw_help }
 
     set ::STATUS [status_text $cur]

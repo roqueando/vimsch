@@ -3,7 +3,7 @@
 # uso: wish vimsch.tcl [arquivo.vsch]
 
 set here [file dirname [file normalize [info script]]]
-foreach f {model geom nets ops editor netlist symedit spice plot render} {
+foreach f {model geom nets ops editor netlist symedit devmodels spice plot render} {
     source [file join $here lib $f.tcl]
 }
 

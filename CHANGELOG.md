@@ -12,8 +12,22 @@
 - Seção "agora" no topo da ajuda: mostra a descrição da última tecla ou comando, e, na linha de
   comando, os comandos que casam com o que foi digitado.
 
+- **Modelos SPICE** (modal centralizado, `:model NOME TIPO`): formulário com os parâmetros de
+  diodo (`D`), transistores bipolares (`NPN`, `PNP`) e MOSFET nível 1 (`NMOS`, `PMOS`), com valor
+  padrão, unidade e descrição. `:set PARÂMETRO VALOR` e `:unset` alteram os valores; `Enter`
+  prepara o `:set` do parâmetro selecionado.
+- `:w` no modal grava o modelo em `~/.vimsch/models/NOME.lib` (cartão `.model` válido, que
+  pode ser usado em outros projetos). `:model NOME` reabre o modelo da biblioteca.
+- `:schem` guarda o modelo no esquemático. O netlist inclui o cartão de cada modelo usado.
+- `:model test` roda o ngspice em um circuito de teste (diodo: Vf a 1 mA; MOS e BJT: corrente no
+  último ponto), mostra a curva numa caixa sobre o modal (diodo em escala log; `Esc` ou `q` fecha)
+  e grava os pontos em `~/.vimsch/sim/NOME_test.csv`.
+- Símbolos de diodo (`D`) e transistores bipolares (`NPN`, `PNP`), com o modelo como valor.
+  Modelo não definido gera aviso na exportação.
+
 ### Alterado
 
+- Formato de arquivo versão 3: o documento tem a lista `models`. Arquivos v2 são migrados ao abrir.
 - `?` abre o painel de ajuda em vez de mostrar uma linha de atalhos na barra de status.
 - Os comandos `:` são descritos numa tabela (`::CMDS`), e cada um tem um proc `ex_NOME`.
 

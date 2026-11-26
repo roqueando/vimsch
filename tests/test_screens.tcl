@@ -1,4 +1,4 @@
-tcltest::test v2-formato-gravado {arquivo novo grava a versão do formato} -setup {
+tcltest::test formato-gravado {arquivo novo grava a versão do formato} -setup {
     ::vs::reset
     th_place_r
     set path [file join [::tcltest::temporaryDirectory] vimsch_v2_test.vsch]
@@ -10,9 +10,9 @@ tcltest::test v2-formato-gravado {arquivo novo grava a versão do formato} -setu
     dict get $text version
 } -cleanup {
     file delete -force $path
-} -result 2
+} -result 3
 
-tcltest::test v2-migra-v1 {arquivo sem versão ganha referência, valor e campos padrão} -setup {
+tcltest::test formato-migra-v1 {arquivo sem versão ganha referência, valor e campos padrão} -setup {
     ::vs::reset
     set path [file join [::tcltest::temporaryDirectory] vimsch_v1_test.vsch]
     set fh [open $path w]
@@ -24,9 +24,9 @@ tcltest::test v2-migra-v1 {arquivo sem versão ganha referência, valor e campos
     list [dict get $::DOC version] [dict get $d ref] [dict get $d props value] [dict get $d rot] [dict get $d mir]
 } -cleanup {
     file delete -force $path
-} -result {2 R1 1k 0 0}
+} -result {3 R1 1k 0 0}
 
-tcltest::test v2-migra-netlist {netlist de um arquivo antigo é gerado normalmente} -setup {
+tcltest::test formato-migra-netlist {netlist de um arquivo antigo é gerado normalmente} -setup {
     ::vs::reset
     set path [file join [::tcltest::temporaryDirectory] vimsch_v1_net.vsch]
     set fh [open $path w]
@@ -39,7 +39,7 @@ tcltest::test v2-migra-netlist {netlist de um arquivo antigo é gerado normalmen
     file delete -force $path
 } -result 1
 
-tcltest::test v2-arquivo-invalido {arquivo corrompido não altera o documento} -setup {
+tcltest::test formato-arquivo-invalido {arquivo corrompido não altera o documento} -setup {
     th_place_r
     set before $::DOC
     set path [file join [::tcltest::temporaryDirectory] vimsch_bad_test.vsch]
@@ -91,5 +91,5 @@ tcltest::test versao-comando {:version mostra a versão e o formato} -setup {
 } -body {
     th_keys ":version"
     th_ret
-    list [string match "vimsch 0.2*" $::MSG] [string match "*formato 2*" $::MSG]
+    list [string match "vimsch 0.3*" $::MSG] [string match "*formato 3*" $::MSG]
 } -result {1 1}

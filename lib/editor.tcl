@@ -140,6 +140,9 @@ set ::CMDS {
     {vdd {} {:vdd} {coloca uma alimentação VDD no cursor}}
     {warn {} {:warn} {lista os avisos do esquemático}}
     {help {} {:help [TEXTO]} {abre a ajuda com a lista de comandos; TEXTO filtra por nome ou descrição}}
+    {model {} {:model NOME [TIPO]} {abre o formulário de um modelo SPICE (TIPO: D, NPN, PNP, NMOS, PMOS); :model test roda o teste}}
+    {set {} {:set PARÂMETRO VALOR} {define um parâmetro do modelo aberto}}
+    {unset {} {:unset [PARÂMETRO]} {volta um parâmetro do modelo ao padrão}}
 }
 
 # Teclas por modo (N normal, V visual, Z zoom, W fio, M mover, C comando, S busca).
@@ -176,6 +179,12 @@ set ::KEYS {
     {N N {vai ao resultado anterior da busca}}
     {N ? {abre ou fecha a ajuda}}
     {N Escape {cancela a simulação em andamento, ou limpa a seleção}}
+    {P j {seleciona o parâmetro abaixo}}
+    {P k {seleciona o parâmetro acima}}
+    {P Return {edita o valor do parâmetro selecionado (abre :set)}}
+    {P x {volta o parâmetro selecionado ao padrão}}
+    {P d {volta o parâmetro selecionado ao padrão}}
+    {P : {abre a linha de comando: :w grava na biblioteca, :schem volta}}
     {V h {estende a seleção para a esquerda}}
     {V j {estende a seleção para baixo}}
     {V k {estende a seleção para cima}}
@@ -258,13 +267,20 @@ proc run_cmd {c} {
     set rest [string trim [string range $c [string length $name] end]]
     set e [cmd_find $name]
     if {$e eq ""} { set ::MSG "comando desconhecido: $name"; set ::HNOW ""; return }
+    if {$::MODELOPEN && [lindex $e 0] ni {w set unset model help version q q! schem}} {
+        set ::MSG "indisponível na tela de modelo (use :schem)"
+        return
+    }
     set ::HNOW "[lindex $e 2]: [lindex $e 3]"
     ex_[lindex $e 0] $arg $rest $c
 }
 
 proc ex_target {arg} { expr {$arg ne "" ? $arg : $::FILE} }
 
-proc ex_w {arg rest c} { set ::MSG [save_doc [ex_target $arg]] }
+proc ex_w {arg rest c} {
+    if {$::MODELOPEN} { set ::MSG [model_save]; return }
+    set ::MSG [save_doc [ex_target $arg]]
+}
 proc ex_wq {arg rest c} { set ::MSG [save_doc [ex_target $arg]]; set ::QUIT 1 }
 proc ex_q {arg rest c} { set ::QUIT 1 }
 proc ex_e {arg rest c} { set ::MSG [load_doc [ex_target $arg]] }
@@ -309,7 +325,32 @@ proc ex_save {arg rest c} {
     if {![need_symbol_screen]} return
     set ::MSG [save_symbol]
 }
-proc ex_schem {arg rest c} { switch_screen schem }
+proc ex_schem {arg rest c} {
+    if {$::MODELOPEN} { model_leave; return }
+    switch_screen schem
+}
+proc ex_model {arg rest c} {
+    if {$arg eq ""} { set ::MSG "uso: :model NOME TIPO (ou :model test na tela de modelo)"; return }
+    if {$::MODELOPEN} {
+        if {$arg eq "test"} { set ::MSG [model_test]; return }
+        model_leave
+    }
+    if {$arg eq "test"} { set ::MSG "abra um modelo com :model NOME TIPO antes do teste"; return }
+    if {![need_schem_screen]} return
+    open_model $arg [string toupper [lindex $rest 1]]
+}
+proc ex_set {arg rest c} {
+    if {!$::MODELOPEN} { set ::MSG "abra um modelo com :model NOME TIPO antes"; return }
+    lassign [regexp -all -inline {\S+} $rest] nome valor
+    if {$nome eq "" || $valor eq ""} { set ::MSG "uso: :set PARÂMETRO VALOR"; return }
+    set ::MSG [model_set $nome $valor]
+}
+proc ex_unset {arg rest c} {
+    if {!$::MODELOPEN} { set ::MSG "abra um modelo com :model NOME TIPO antes"; return }
+    set nome [lindex [regexp -all -inline {\S+} $rest] 0]
+    if {$nome eq ""} { set nome [model_row_name] }
+    set ::MSG [model_unset $nome]
+}
 proc ex_version {arg rest c} { set ::MSG "vimsch $::VERSION (formato $::FORMAT)" }
 proc ex_add {arg rest c} {
     set t [string toupper $arg]
@@ -505,7 +546,8 @@ proc key_event {k a} {
     set key [keyname $k $a]
     if {$key eq ""} return
     if {$::HELPOPEN && $::HFOCUS} { help_focus_key $key; return }
-    set ::HNOW [key_desc $::MODE $key]
+    set ::HNOW [key_desc [expr {$::MODELOPEN && $::MODE eq "N" ? "P" : $::MODE}] $key]
+    if {$::MODELOPEN && $::MODE eq "N"} { model_key $key; return }
     switch -- $::MODE {
         N { normal_key $key }
         V { visual_key $key }
@@ -594,6 +636,7 @@ proc mouse_press {px py} {
     set ::MPX $px
     set ::MPY $py
     if {[help_press $px $py]} return
+    if {$::MODELOPEN} return
     lassign [from_px $px $py] ::CX ::CY
     if {$::SCREEN eq "schem" && $::MODE eq "N"} {
         set i [plot_at $::CX $::CY]
@@ -643,6 +686,7 @@ proc mouse_press {px py} {
 
 # Botão direito: cursor B no gráfico sob o ponteiro.
 proc mouse_b_press {px py} {
+    if {$::MODELOPEN} return
     lassign [from_px $px $py] ::CX ::CY
     set i [plot_at $::CX $::CY]
     if {$i >= 0} { set_cursor $i B [plot_x_of_sch [lindex [plot_list] $i] $::CX] }
@@ -651,6 +695,7 @@ proc mouse_b_press {px py} {
 # Roda do mouse: zoom no gráfico sob o ponteiro, ou no esquemático.
 proc wheel_event {dir} {
     if {[help_hit $::MPX $::MPY]} { help_scroll $dir; return }
+    if {$::MODELOPEN} return
     set i [plot_at $::CX $::CY]
     if {$::SCREEN eq "schem" && $i >= 0} {
         plot_zoom $i [plot_x_of_sch [lindex [plot_list] $i] $::CX] $dir
@@ -661,6 +706,7 @@ proc wheel_event {dir} {
 
 proc mouse_drag {px py} {
     if {$::HDRAG} { help_drag $px $py; return }
+    if {$::MODELOPEN} return
     lassign [from_px $px $py] ::CX ::CY
     if {$::DRAG} {
         set dx [expr {$::CX - $::LASTX}]

@@ -79,7 +79,7 @@ tcltest::test keys-tabela-valida {cada tecla tem modo conhecido e descrição} -
     set ruins {}
     foreach e $::KEYS {
         lassign $e m k d
-        if {[lsearch -exact {N V Z W M C S} $m] < 0 || $d eq ""} { lappend ruins "$m $k" }
+        if {[lsearch -exact {N V Z W M C S P} $m] < 0 || $d eq ""} { lappend ruins "$m $k" }
     }
     set ruins
 } -result {}

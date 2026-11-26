@@ -20,10 +20,12 @@ Este é o repositório git (`projects/vimsch`); o diretório pessoal acima dele 
 
 - `vimsch.tcl`: entrada Tk. Liga teclado, mouse e roda aos handlers `on_*`, que chamam `vs::*` e depois `after_event` (redesenho). Só aqui há `bind`.
 - `lib/*.tcl`: namespace `::vs`, sem Tk, exceto `render.tcl`. Teste a lógica com `tclsh`, não com `wish`.
-- Ordem de carga é a mesma em `vimsch.tcl` e `tests/all.tcl`: `model geom nets ops editor netlist symedit spice plot render`. Mantenha `model.tcl` primeiro: ele define `def_symbol` e `circle_lines`, que a biblioteca usa ao ser carregada.
+- Ordem de carga é a mesma em `vimsch.tcl`, `tests/all.tcl` e `tests/bench.tcl`: `model geom nets ops editor netlist symedit devmodels spice plot render`. Mantenha `model.tcl` primeiro: ele define `def_symbol` e `circle_lines`, que a biblioteca usa ao ser carregada.
 - `lib/symbols/*.tcl`: biblioteca padrão. Cada arquivo chama `::vs::def_symbol NOME {spec}`. Símbolos do usuário (`~/.vimsch/symbols`) são carregados só por `vimsch.tcl`, não pelos testes.
 - Estado de cada tela (esquemático ou símbolo) é a lista `SCREEN_VARS` em `model.tcl`. Variável nova de tela precisa entrar ali, ou a troca de tela a perde.
-- Documento (`DOC`) é um dicionário Tcl gravado como texto: chaves `syms`, `wires`, `labels`, `sim`, `plots`, `version`. Mudou o formato? Atualize `new_doc`, `validate_doc` e `migrate_doc` (em `model.tcl`), e acrescente um teste de migração. `FORMAT` é 2.
+- Documento (`DOC`) é um dicionário Tcl gravado como texto: chaves `syms`, `wires`, `labels`, `sim`, `models`, `plots`, `version`. Mudou o formato? Atualize `new_doc`, `validate_doc` e `migrate_doc` (em `model.tcl`), e acrescente um teste de migração. `FORMAT` é 3.
+- Formulário de modelo é um modal (`::MODELOPEN` = 1, dados em `::MODEL`), não uma tela: o esquemático e seu `DOC` ficam intactos. `model_leave` fecha e grava em `DOC models`. Com o modal aberto, `run_cmd` bloqueia os comandos que não são dele (lista em `run_cmd`), e os cliques são ignorados.
+- Símbolo com campo `model` (D, NPN, PNP) tem o valor como nome de modelo. `spice_element` não aplica `spice_value` nesse valor, porque `1N4148` viraria `1.4148N`.
 - Nets e avisos são recalculados só quando `DOC` muda (`ensure_nets`, cache por valor). Não crie estado paralelo que dependa de ordem de cálculo.
 - Gráficos guardam o caminho do `.raw` relativo à pasta do `.vsch` (`plot_data_path`). Não grave caminho absoluto.
 
@@ -33,6 +35,7 @@ Este é o repositório git (`projects/vimsch`); o diretório pessoal acima dele 
 - **Chaves não fazem substituição.** Em `def_symbol NOME { ... }`, `$var` e `[comando]` dentro de chaves não são avaliados. Use `[list ...]` quando o spec precisar de variável ou `concat`.
 - **Símbolo em `lib/symbols` precisa de `spice`** para entrar no netlist. `power 1` vale só para GND/VDD (um pino, sem linha SPICE).
 - **`file normalize ~` não expande o til** e cria um diretório literal `~` no cwd. Use `file home`.
+- **Template SPICE começa com `@R`, não com a letra do tipo.** `@R` já vale `D1`; escrever `D@R` gera `DD1`.
 - **`ngspice -r` desliga `.meas` no modo batch.** O `.raw` é gravado por um bloco `.control` (`run` / `write`) em `spice.tcl`.
 - **Callbacks de `trace` recebem argumentos extras** (nome, índice, operação). Um callback que só aceita um argumento quebra o fluxo (ver `on_sim_state`).
 - **`switch` do Tcl trata `-` isolado como fall-through.** Em `zoom_key` (`editor.tcl`) isso foi reescrito com `if`.

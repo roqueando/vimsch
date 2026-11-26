@@ -1,6 +1,6 @@
 # vimsch v0.3a: roadmap
 
-> **Status: em andamento.** Fase H (help) concluída. Falta a fase S (formulário de `.model`).
+> **Status: em andamento.** Fases H (help) e S (modelos SPICE, com gráfico do teste) concluídas. Falta a revisão final da 0.3a.
 
 ## Objetivo
 
@@ -54,26 +54,34 @@ partir de especificações, parser de `.sch` do xschem, exportação PNG/SVG.
 - Suíte com `Failed 0`. Captura de tela do painel conferida manualmente (AGENTS.md, seção de mudança visual).
 - CHANGELOG com a mudança de `?` (antes mostrava uma dica na linha de status).
 
-## Fase S: formulário de `.model` (item 2, escopo 0.3a)
+## Fase S: formulário de `.model` (item 2, escopo 0.3a) — **concluída**
 
-### S1. Catálogo de parâmetros
+### S1. Catálogo de parâmetros — **concluída**
+- `lib/devmodels.tcl`: `::MTYPES` com D, NPN, PNP, NMOS e PMOS (nível 1). Padrões conferidos no manual do ngspice 47 (PDF em `/usr/share/doc/ngspice`).
 - Tabela por tipo: `D` (diodo), `NPN`/`PNP`, `NMOS`/`PMOS` (nível 1 e 3). Cada parâmetro com
   nome SPICE, valor padrão do ngspice, unidade, e uma frase explicando o que é.
 - Os valores padrão vêm do manual do ngspice, não de memória. Conferir antes de escrever o teste.
 
-### S2. Formulário
+### S2. Formulário — **concluída**
+- Tela `model` com `:model NOME TIPO`, `:set`, `:unset`, `j`/`k`, `Enter`, `x`. Valores validados com sufixos SPICE.
 - Tela própria (como a de símbolo), acessada por `:model NOME`. Lista os parâmetros, edita um por
   vez, só grava os que foram alterados.
 - Gera `.model NOME TIPO(par=valor ...)`.
 - Parâmetros inválidos (número mal formado, unidade desconhecida) são recusados na edição, com mensagem.
 
-### S3. Biblioteca e documento
+### S3. Biblioteca e documento — **concluída, com desvio**
+- Biblioteca: `~/.vimsch/models/NOME.lib` com um cartão `.model` válido. Feita.
+- **Desvio:** a lista `models` do documento guarda os parâmetros (tipo e valores), não o nome e o arquivo. Assim o `.vsch` não depende da biblioteca. O netlist escreve o cartão diretamente, então não há `.include`.
+- Formato 3, com migração e teste. Modelos sem uso no netlist não entram. Modelo não definido gera aviso.
 - Modelos salvos em `~/.vimsch/models/*.lib`, um arquivo por modelo, como os símbolos.
 - Documento ganha a lista `models` (nome, arquivo). **Formato 3**, com `migrate_doc` e teste de migração.
 - A netlist inclui os `.include` dos modelos usados pelo esquemático. Modelos não usados não entram.
 - Símbolo criado ou ajustado com um modelo referencia o nome do modelo na linha `spice`.
 
-### S4. Verificação
+### S4. Verificação — **concluída, com desvio**
+- `:model test` roda o ngspice e mostra a medida-chave na barra de status (Vf a 1 mA para diodo; corrente no último ponto para MOS e BJT). Os pontos vão para `~/.vimsch/sim/NOME_test.csv`.
+- Gráfico: a curva aparece numa caixa própria sobre o modal (`draw_model_test`), com os dados guardados em `::MTEST`. Não usa o pipeline de gráficos do esquemático, que roda sobre o documento do circuito. Escala log para diodo.
+- Testes: diodo com `IS=1e-14`, `N=1` bate com `N·Vt·ln(I/IS)`, e o MOS em saturação bate com `KP/2·W/L·(Vgs−VTO)²`. Os dois rodam com o ngspice instalado.
 - Comando `:model test` cria um circuito de teste em `~/.vimsch/sim` (curva I-V do diodo, ou
   `.dc` do transistor) e mostra o gráfico. Serve para conferir se o modelo está coerente.
 - Teste: um diodo com `IS=1e-14`, `N=1` tem tensão direta conhecida a 1 mA (cálculo do próprio

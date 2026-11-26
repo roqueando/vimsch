@@ -35,7 +35,9 @@ proc sym_nodes {id} {
 proc spice_element {id d} {
     set spec [dict get $::DEF [dict get $d type]]
     if {![dict exists $spec spice]} { return "" }
-    set map [list @R [dict get $d ref] @V [spice_value [prop_value $d]]]
+    # Nome de modelo não passa por spice_value: "1N4148" viraria "1.4148N".
+    set valor [expr {[dict exists $spec model] || [dict exists $spec mkind] ? [prop_value $d] : [spice_value [prop_value $d]]}]
+    set map [list @R [dict get $d ref] @V $valor]
     set i 1
     foreach n [sym_nodes $id] {
         lappend map @$i $n
@@ -44,20 +46,33 @@ proc spice_element {id d} {
     return [string map $map [dict get $spec spice]]
 }
 
+# Modelos usados por algum símbolo com campo model ou mkind.
+proc model_in_use {nome} {
+    dict for {id d} [dict get $::DOC syms] {
+        set spec [dict get $::DEF [dict get $d type]]
+        if {([dict exists $spec model] || [dict exists $spec mkind]) && [prop_value $d] eq $nome} { return 1 }
+    }
+    return 0
+}
+
 proc netlist_text {} {
     ensure_nets
     set out [list "* vimsch"]
-    set models [dict create]
+    set cards [dict create]
     dict for {id d} [dict get $::DOC syms] {
         set spec [dict get $::DEF [dict get $d type]]
         set line [spice_element $id $d]
         if {$line ne ""} { lappend out $line }
         if {[dict exists $spec mkind]} {
             set m [prop_value $d]
-            dict set models $m ".model $m [dict get $spec mkind] ([dict get $spec mparams])"
+            dict set cards $m ".model $m [dict get $spec mkind] ([dict get $spec mparams])"
         }
     }
-    dict for {m card} $models { lappend out $card }
+    # Modelos do esquemático substituem os fixos dos símbolos de mesmo nome.
+    dict for {m mdl} [dict get $::DOC models] {
+        if {[model_in_use $m]} { dict set cards $m [model_card $m [dict get $mdl type] [dict get $mdl params]] }
+    }
+    dict for {m card} $cards { lappend out $card }
     foreach s [sim_lines] { lappend out $s }
     lappend out .end
     return "[join $out \n]\n"
@@ -70,6 +85,14 @@ proc netlist_warnings {} {
         if {[dict get $d type] eq "GND"} { set hasGnd 1 }
     }
     if {!$hasGnd} { lappend out "sem GND: o nó 0 não existe" }
+    dict for {id d} [dict get $::DOC syms] {
+        set spec [dict get $::DEF [dict get $d type]]
+        if {![dict exists $spec model]} continue
+        set m [prop_value $d]
+        if {![dict exists [dict get $::DOC models] $m]} {
+            lappend out "modelo $m não definido (use :model $m [dict get $spec model])"
+        }
+    }
     if {![llength [sim_lines]]} { lappend out "sem diretiva de simulação (use :sim)" }
     return $out
 }

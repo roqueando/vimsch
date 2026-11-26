@@ -131,6 +131,26 @@ Para editar um símbolo existente, use `:symbol NOME`. Os símbolos da bibliotec
 podem ser abertos assim, mas `:save` cria uma cópia no seu diretório, que passa a ter
 prioridade sobre a versão embutida.
 
+## 6b. Criar um modelo SPICE
+
+Modelos de componentes (diodo, transistor, MOSFET) são feitos num formulário, sem escrever `.model`.
+
+1. No esquemático, digite `:model 1N4148 D`. Abre um modal centralizado com os parâmetros do diodo.
+   O modal não se move, e o esquemático fica escurecido atrás dele.
+2. Preencha só o que tem na folha de dados. `j`/`k` escolhem o parâmetro, `Enter` prepara
+   `:set NOME ` na linha de comando, e você digita o valor. Ou use direto: `:set IS 2.52e-9`.
+   Valores aceitam sufixos SPICE: `1.5k`, `10u`, `4.7n`, `1meg`.
+3. `:unset IS` (ou `x` sobre a linha) volta o parâmetro ao padrão.
+4. `:model test` roda o ngspice num circuito de teste, mostra a tensão direta a 1 mA e desenha a
+   curva I-V numa caixa (escala log para o diodo). `Esc` ou `q` fecha a caixa.
+5. `:w` grava o modelo na biblioteca (`~/.vimsch/models/1N4148.lib`), que pode ser reaberta em outro
+   projeto com `:model 1N4148`. `Esc` ou `:schem` fecham o modal e guardam o modelo no esquemático.
+6. No esquemático, `:add d` coloca um diodo. Digite `:val 1N4148` para usar o modelo. Se o nome não
+   existir, `:export` avisa: "modelo 1N4148 não definido".
+
+Tipos disponíveis: `D` (diodo), `NPN` e `PNP` (transistores bipolares), `NMOS` e `PMOS`
+(MOSFET nível 1). Os padrões são os do manual do ngspice 47.
+
 ## 7. Atalhos do mouse
 
 - Clique num pino: começa um fio. Clique em outros pontos para dobrar, e num pino para concluir.

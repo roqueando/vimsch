@@ -59,6 +59,7 @@ lib/                código sem Tk (exceto render.tcl)
   editor.tcl        modos de edição, teclas, comandos e mouse
   netlist.tcl       exportação do netlist SPICE
   symedit.tcl       editor de símbolos: validação e salvamento
+  devmodels.tcl     modelos SPICE: catálogo de parâmetros, cartões, biblioteca e teste
   spice.tcl         execução do ngspice, leitura do .raw e do log
   plot.tcl          gráficos: dados, decimação, cursores e CSV
   render.tcl        desenho no canvas Tk
@@ -76,6 +77,7 @@ docs/               tutorial
 | `<esquema>.vdata/run.raw` | dados da última simulação dos gráficos |
 | `<esquema>.cir` | netlist exportado com `:export` |
 | `~/.vimsch/symbols/*.tcl` | símbolos criados pelo usuário (`:save`) |
+| `~/.vimsch/models/*.lib` | modelos SPICE gravados na tela de modelo (`:w`) |
 | `~/.vimsch/sim/` | arquivos temporários da simulação |
 
 ## Contribuir
