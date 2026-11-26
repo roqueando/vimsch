@@ -1,0 +1,87 @@
+# Exportação de netlist SPICE. Sem Tk.
+
+namespace eval ::vs {
+
+proc sim_lines {} {
+    if {[dict exists $::DOC sim]} { return [dict get $::DOC sim] }
+    return {}
+}
+
+proc prop_value {d} {
+    if {[dict exists $d props value]} { return [dict get $d props value] }
+    return ""
+}
+
+# Valores como 4k7 viram 4.7k, que o SPICE aceita.
+proc spice_value {v} {
+    if {[regexp {^(\d+)([a-zA-Z]+)(\d+)$} $v -> a u b]} { return "$a.$b$u" }
+    return $v
+}
+
+# Nó SPICE de um ponto: a net, com GND mapeado para o nó 0.
+proc spice_node {x y} {
+    set n [net_at $x $y]
+    if {$n eq "GND"} { return 0 }
+    return $n
+}
+
+proc sym_nodes {id} {
+    set out {}
+    foreach {px py} [pins_of $id] { lappend out [spice_node $px $py] }
+    return $out
+}
+
+# Linha SPICE de um símbolo. Modelo: @R referência, @V valor, @1..@n nós dos pinos.
+proc spice_element {id d} {
+    set spec [dict get $::DEF [dict get $d type]]
+    if {![dict exists $spec spice]} { return "" }
+    set map [list @R [dict get $d ref] @V [spice_value [prop_value $d]]]
+    set i 1
+    foreach n [sym_nodes $id] {
+        lappend map @$i $n
+        incr i
+    }
+    return [string map $map [dict get $spec spice]]
+}
+
+proc netlist_text {} {
+    ensure_nets
+    set out [list "* vimsch"]
+    set models [dict create]
+    dict for {id d} [dict get $::DOC syms] {
+        set spec [dict get $::DEF [dict get $d type]]
+        set line [spice_element $id $d]
+        if {$line ne ""} { lappend out $line }
+        if {[dict exists $spec mkind]} {
+            set m [prop_value $d]
+            dict set models $m ".model $m [dict get $spec mkind] ([dict get $spec mparams])"
+        }
+    }
+    dict for {m card} $models { lappend out $card }
+    foreach s [sim_lines] { lappend out $s }
+    lappend out .end
+    return "[join $out \n]\n"
+}
+
+proc netlist_warnings {} {
+    set out {}
+    set hasGnd 0
+    dict for {id d} [dict get $::DOC syms] {
+        if {[dict get $d type] eq "GND"} { set hasGnd 1 }
+    }
+    if {!$hasGnd} { lappend out "sem GND: o nó 0 não existe" }
+    if {![llength [sim_lines]]} { lappend out "sem diretiva de simulação (use :sim)" }
+    return $out
+}
+
+proc export_netlist {path} {
+    if {[catch {open $path w} f]} { return "erro: $f" }
+    puts -nonewline $f [netlist_text]
+    close $f
+    set msg "exportado: $path"
+    set w [netlist_warnings]
+    if {[llength $w]} { append msg " (aviso: [join $w {; }])" }
+    return $msg
+}
+
+}
