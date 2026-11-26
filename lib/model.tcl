@@ -116,6 +116,22 @@ proc init_state {} {
     set ::HITS {}
     set ::HIDX 0
     set ::GRIDVIS 1
+    set ::HELPOPEN 0
+    set ::HFILTER ""
+    set ::HSCROLL 0
+    set ::HNOW ""
+    set ::HNOWH 50
+    set ::HFOCUS 0
+    set ::HDRAG 0
+    set ::HDX 0
+    set ::HDY 0
+    set ::HDR 24
+    set ::HW 640
+    set ::HH 420
+    set ::HX 300
+    set ::HY 20
+    set ::MPX 0
+    set ::MPY 0
     set ::MSG "? para ajuda"
     set ::FILE "esquema.vsch"
     set ::QUIT 0

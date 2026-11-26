@@ -13,7 +13,9 @@ wish vimsch.tcl
 - O cursor é um quadrado colorido. A cor indica o modo: verde (normal), laranja (fio),
   rosa (mover), roxo (comando), azul (busca), amarelo (visual).
 - A linha de baixo mostra o modo, a posição, a net sob o cursor e a última mensagem.
-- `?` lista os atalhos principais na linha de status.
+- `?` abre a ajuda flutuante com a lista de comandos. Arraste o cabeçalho para mover, e use
+  a roda do mouse para rolar. `:help TEXTO` filtra a lista por nome ou descrição.
+  `Tab` foca o painel: `j`/`k` rolam, `/` pesquisa dentro dele, e `Esc` volta ao editor.
 
 ## 2. Movimentar e colocar componentes
 

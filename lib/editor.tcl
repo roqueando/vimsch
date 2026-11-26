@@ -103,119 +103,272 @@ proc finish_move {} {
     set ::MSG "movido"
 }
 
+# Tabela de comandos ":". Cada entrada: nome, aliases, uso e descrição.
+# Cada nome tem um proc ex_NOME {arg rest c}. O help (fase H) lê esta tabela,
+# então todo comando novo entra aqui.
+set ::CMDS {
+    {w {} {:w [ARQ]} {salva o esquemático (em ARQ, se informado)}}
+    {wq {} {:wq [ARQ]} {salva e sai}}
+    {q {q!} {:q} {sai do programa sem perguntar; use :w antes de sair}}
+    {e {} {:e ARQ} {abre outro esquemático}}
+    {grid {} {:grid} {liga ou desliga a grade}}
+    {label {} {:label NOME} {coloca um rótulo de net no fio ou pino sob o cursor}}
+    {unlabel {} {:unlabel} {remove o rótulo sob o cursor}}
+    {symbol {} {:symbol [NOME]} {abre a tela de símbolo, ou o símbolo NOME}}
+    {meta {} {:meta CHAVE VALOR} {define nome, prefixo, valor ou template do símbolo (tela de símbolo)}}
+    {pin {} {:pin [NOME]} {coloca um pino no cursor (tela de símbolo)}}
+    {unpin {} {:unpin} {remove o pino sob o cursor (tela de símbolo)}}
+    {tool {} {:tool FERRAMENTA} {escolhe a ferramenta de desenho: select, line, rect, circle, pin}}
+    {check {} {:check} {confere o símbolo antes de salvar}}
+    {save {} {:save} {grava o símbolo em ~/.vimsch/symbols}}
+    {schem {} {:schem} {volta à tela de esquemático}}
+    {version {} {:version} {mostra a versão e o formato do arquivo}}
+    {add {} {:add TIPO} {coloca um símbolo da biblioteca no cursor}}
+    {val {} {:val VALOR} {define o valor do símbolo sob o cursor}}
+    {sim {} {:sim DIRETIVA} {acrescenta uma diretiva SPICE (ex.: .tran 1u 1m)}}
+    {simclear {} {:simclear} {remove todas as diretivas SPICE}}
+    {run {} {:run} {roda o ngspice em segundo plano}}
+    {plot {} {:plot} {cria um gráfico no cursor}}
+    {unplot {} {:unplot} {remove o gráfico sob o cursor}}
+    {trace {} {:trace SINAL...} {escolhe os sinais mostrados no gráfico}}
+    {mode {} {:mode lin|db|phase} {muda a escala vertical do gráfico}}
+    {xlim {} {:xlim A B} {fixa a faixa do eixo X do gráfico}}
+    {xfit {} {:xfit} {volta o eixo X à faixa completa}}
+    {csv {} {:csv [ARQ]} {exporta os dados do gráfico em CSV}}
+    {export {} {:export [ARQ]} {grava o netlist SPICE (padrão: nome.cir)}}
+    {gnd {} {:gnd} {coloca um terra no cursor}}
+    {vdd {} {:vdd} {coloca uma alimentação VDD no cursor}}
+    {warn {} {:warn} {lista os avisos do esquemático}}
+    {help {} {:help [TEXTO]} {abre a ajuda com a lista de comandos; TEXTO filtra por nome ou descrição}}
+}
+
+# Teclas por modo (N normal, V visual, Z zoom, W fio, M mover, C comando, S busca).
+# Cada entrada: modo, tecla (como sai de keyname), descrição. A seção "agora" do help lê esta tabela.
+set ::KEYS {
+    {N h {move o cursor um passo para a esquerda}}
+    {N j {move o cursor um passo para baixo}}
+    {N k {move o cursor um passo para cima}}
+    {N l {move o cursor um passo para a direita}}
+    {N H {move o cursor cinco passos para a esquerda}}
+    {N J {move o cursor cinco passos para baixo}}
+    {N K {move o cursor cinco passos para cima}}
+    {N L {move o cursor cinco passos para a direita}}
+    {N w {vai ao próximo símbolo}}
+    {N b {volta ao símbolo anterior}}
+    {N r {coloca um resistor no cursor}}
+    {N c {coloca um capacitor no cursor}}
+    {N x {apaga a seleção ou o símbolo sob o cursor}}
+    {N d {apaga a seleção ou o símbolo sob o cursor}}
+    {N y {copia a seleção}}
+    {N p {cola o conteúdo copiado no cursor}}
+    {N v {entra no modo visual para selecionar uma área}}
+    {N m {move a seleção; Enter confirma, Esc cancela}}
+    {N R {gira a seleção}}
+    {N F {espelha a seleção}}
+    {N i {começa um fio no cursor}}
+    {N u {desfaz a última alteração}}
+    {N C-r {refaz a última alteração desfeita}}
+    {N z {entra no modo zoom e deslocamento}}
+    {N : {abre a linha de comando}}
+    {N / {abre a busca por nome}}
+    {N * {procura a net sob o cursor}}
+    {N n {vai ao próximo resultado da busca}}
+    {N N {vai ao resultado anterior da busca}}
+    {N ? {abre ou fecha a ajuda}}
+    {N Escape {cancela a simulação em andamento, ou limpa a seleção}}
+    {V h {estende a seleção para a esquerda}}
+    {V j {estende a seleção para baixo}}
+    {V k {estende a seleção para cima}}
+    {V l {estende a seleção para a direita}}
+    {V y {copia a seleção e sai do modo visual}}
+    {V x {apaga a seleção e sai do modo visual}}
+    {V d {apaga a seleção e sai do modo visual}}
+    {V Escape {sai do modo visual}}
+    {Z h {desloca a vista para a esquerda}}
+    {Z j {desloca a vista para baixo}}
+    {Z k {desloca a vista para cima}}
+    {Z l {desloca a vista para a direita}}
+    {Z + {aproxima o zoom}}
+    {Z = {aproxima o zoom}}
+    {Z - {afasta o zoom}}
+    {Z 0 {volta ao zoom padrão}}
+    {Z Escape {sai do modo zoom}}
+    {W h {move o cursor do fio para a esquerda}}
+    {W j {move o cursor do fio para baixo}}
+    {W k {move o cursor do fio para cima}}
+    {W l {move o cursor do fio para a direita}}
+    {W Return {adiciona um ponto ao fio; em um pino, conclui}}
+    {W Escape {termina o fio e mantém os segmentos}}
+    {M h {move a seleção para a esquerda}}
+    {M j {move a seleção para baixo}}
+    {M k {move a seleção para cima}}
+    {M l {move a seleção para a direita}}
+    {M Return {confirma o movimento}}
+    {M Escape {cancela o movimento e desfaz}}
+    {C Return {executa o comando digitado}}
+    {C Escape {cancela o comando}}
+    {C BackSpace {apaga o último caractere}}
+    {S Return {procura o texto digitado}}
+    {S Escape {cancela a busca}}
+    {S BackSpace {apaga o último caractere}}
+}
+
+proc key_desc {mode key} {
+    foreach e $::KEYS {
+        lassign $e m k d
+        if {$m eq $mode && $k eq $key} { return $d }
+    }
+    return ""
+}
+
+# Texto da seção "agora" do help: na linha de comando, mostra o que casa com o digitado;
+# nos outros modos, a descrição da última tecla ou comando.
+proc help_now_text {} {
+    if {$::HFOCUS == 2} { return "pesquisa na ajuda: digite; Enter mantém o filtro, Esc sai" }
+    if {$::HFOCUS == 1} { return "painel de ajuda: j/k rolam, / pesquisa, Esc ou Tab volta ao editor" }
+    if {$::MODE eq "C"} {
+        if {$::CMD eq ""} { return "digite um comando e Enter para executar" }
+        set nome [lindex $::CMD 0]
+        if {[string first " " $::CMD] >= 0} {
+            set e [cmd_find $nome]
+            if {$e eq ""} { return "comando desconhecido: $nome" }
+            return "[lindex $e 2]: [lindex $e 3]"
+        }
+        set nomes {}
+        foreach e $::CMDS {
+            if {[string first $nome [lindex $e 0]] == 0} { lappend nomes [lindex $e 0] }
+        }
+        if {![llength $nomes]} { return "nenhum comando começa com $nome" }
+        return "casam: [join $nomes {, }]"
+    }
+    return $::HNOW
+}
+
+proc cmd_find {name} {
+    foreach e $::CMDS {
+        lassign $e canon aliases
+        if {$name eq $canon || [lsearch -exact $aliases $name] >= 0} { return $e }
+    }
+    return ""
+}
+
 proc run_cmd {c} {
     lassign $c name arg
+    if {$name eq ""} return
     set rest [string trim [string range $c [string length $name] end]]
-    set target [expr {$arg ne "" ? $arg : $::FILE}]
-    switch -- $name {
-        w { set ::MSG [save_doc $target] }
-        wq { set ::MSG [save_doc $target]; set ::QUIT 1 }
-        q - q! { set ::QUIT 1 }
-        e { set ::MSG [load_doc $target] }
-        grid {
-            set ::GRIDVIS [expr {!$::GRIDVIS}]
-            set ::MSG "grid [expr {$::GRIDVIS ? "ligado" : "desligado"}]"
-        }
-        label {
-            if {$arg eq ""} { set ::MSG "uso: :label NOME"; return }
-            if {[net_here] eq ""} { set ::MSG "cursor fora de fio ou pino"; return }
+    set e [cmd_find $name]
+    if {$e eq ""} { set ::MSG "comando desconhecido: $name"; set ::HNOW ""; return }
+    set ::HNOW "[lindex $e 2]: [lindex $e 3]"
+    ex_[lindex $e 0] $arg $rest $c
+}
+
+proc ex_target {arg} { expr {$arg ne "" ? $arg : $::FILE} }
+
+proc ex_w {arg rest c} { set ::MSG [save_doc [ex_target $arg]] }
+proc ex_wq {arg rest c} { set ::MSG [save_doc [ex_target $arg]]; set ::QUIT 1 }
+proc ex_q {arg rest c} { set ::QUIT 1 }
+proc ex_e {arg rest c} { set ::MSG [load_doc [ex_target $arg]] }
+proc ex_grid {arg rest c} {
+    set ::GRIDVIS [expr {!$::GRIDVIS}]
+    set ::MSG "grid [expr {$::GRIDVIS ? "ligado" : "desligado"}]"
+}
+proc ex_label {arg rest c} {
+    if {$arg eq ""} { set ::MSG "uso: :label NOME"; return }
+    if {[net_here] eq ""} { set ::MSG "cursor fora de fio ou pino"; return }
+    push_undo
+    add_label $arg $::CX $::CY
+    set ::MSG "rótulo $arg"
+}
+proc ex_unlabel {arg rest c} { remove_label_here }
+proc ex_symbol {arg rest c} {
+    if {$arg eq ""} { switch_screen symbol } else { open_symbol $arg }
+}
+proc ex_meta {arg rest c} {
+    if {![need_symbol_screen]} return
+    if {![regexp {^(\S+)\s*(.*)$} $rest -> key val]} { set ::MSG "uso: :meta CHAVE VALOR"; return }
+    set_meta $key $val
+}
+proc ex_pin {arg rest c} {
+    if {![need_symbol_screen]} return
+    place_pin $arg $::CX $::CY
+}
+proc ex_unpin {arg rest c} {
+    if {![need_symbol_screen]} return
+    remove_pin_here
+}
+proc ex_tool {arg rest c} {
+    if {![need_symbol_screen]} return
+    set_tool $arg
+}
+proc ex_check {arg rest c} {
+    if {![need_symbol_screen]} return
+    set problems [symbol_problems]
+    set ::MSG [expr {[llength $problems] ? "problemas: [join $problems {; }]" : "símbolo ok"}]
+}
+proc ex_save {arg rest c} {
+    if {![need_symbol_screen]} return
+    set ::MSG [save_symbol]
+}
+proc ex_schem {arg rest c} { switch_screen schem }
+proc ex_version {arg rest c} { set ::MSG "vimsch $::VERSION (formato $::FORMAT)" }
+proc ex_add {arg rest c} {
+    set t [string toupper $arg]
+    if {$t eq "" || ![dict exists $::DEF $t]} { set ::MSG "tipo desconhecido: $arg"; return }
+    add_sym $t $::CX $::CY
+    set ::MSG "$t adicionado"
+}
+proc ex_val {arg rest c} { set_value $arg }
+proc ex_sim {arg rest c} {
+    if {$rest eq ""} { set ::MSG "uso: :sim DIRETIVA"; return }
+    push_undo
+    dict lappend ::DOC sim $rest
+    set ::MSG "diretiva: $rest"
+}
+proc ex_simclear {arg rest c} {
+    push_undo
+    dict set ::DOC sim {}
+    set ::MSG "diretivas removidas"
+}
+proc ex_run {arg rest c} { sim_start }
+proc ex_plot {arg rest c} {
+    if {[need_schem_screen]} { plot_add $::CX $::CY }
+}
+proc ex_unplot {arg rest c} {
+    if {[need_schem_screen]} {
+        set i [plot_at $::CX $::CY]
+        if {$i < 0} { set ::MSG "nenhum gráfico aqui" } else {
             push_undo
-            add_label $arg $::CX $::CY
-            set ::MSG "rótulo $arg"
+            set plots [plot_list]
+            set_plot_list [lreplace $plots $i $i]
+            set ::MSG "gráfico removido"
         }
-        unlabel { remove_label_here }
-        symbol {
-            if {$arg eq ""} { switch_screen symbol } else { open_symbol $arg }
-        }
-        meta {
-            if {![need_symbol_screen]} return
-            if {![regexp {^(\S+)\s*(.*)$} $rest -> key val]} { set ::MSG "uso: :meta CHAVE VALOR"; return }
-            set_meta $key $val
-        }
-        pin {
-            if {![need_symbol_screen]} return
-            place_pin $arg $::CX $::CY
-        }
-        unpin {
-            if {![need_symbol_screen]} return
-            remove_pin_here
-        }
-        tool {
-            if {![need_symbol_screen]} return
-            set_tool $arg
-        }
-        check {
-            if {![need_symbol_screen]} return
-            set problems [symbol_problems]
-            set ::MSG [expr {[llength $problems] ? "problemas: [join $problems {; }]" : "símbolo ok"}]
-        }
-        save {
-            if {![need_symbol_screen]} return
-            set ::MSG [save_symbol]
-        }
-        schem { switch_screen schem }
-        version { set ::MSG "vimsch $::VERSION (formato $::FORMAT)" }
-        add {
-            set t [string toupper $arg]
-            if {$t eq "" || ![dict exists $::DEF $t]} { set ::MSG "tipo desconhecido: $arg"; return }
-            add_sym $t $::CX $::CY
-            set ::MSG "$t adicionado"
-        }
-        val { set_value $arg }
-        sim {
-            set text [string trim [string range $c [string length $name] end]]
-            if {$text eq ""} { set ::MSG "uso: :sim DIRETIVA"; return }
-            push_undo
-            dict lappend ::DOC sim $text
-            set ::MSG "diretiva: $text"
-        }
-        simclear {
-            push_undo
-            dict set ::DOC sim {}
-            set ::MSG "diretivas removidas"
-        }
-        run { sim_start }
-        plot {
-            if {[need_schem_screen]} { plot_add $::CX $::CY }
-        }
-        unplot {
-            if {[need_schem_screen]} {
-                set i [plot_at $::CX $::CY]
-                if {$i < 0} { set ::MSG "nenhum gráfico aqui" } else {
-                    push_undo
-                    set plots [plot_list]
-                    set_plot_list [lreplace $plots $i $i]
-                    set ::MSG "gráfico removido"
-                }
-            }
-        }
-        trace { plot_cmd_trace [regexp -all -inline {\S+} $rest] }
-        mode { plot_cmd_mode $rest }
-        xlim {
-            lassign [regexp -all -inline {\S+} $rest] a b
-            plot_cmd_xlim $a $b
-        }
-        xfit {
-            if {[need_schem_screen]} {
-                set i [plot_target]
-                if {$i < 0} { set ::MSG "crie um gráfico com :plot" } else {
-                    set p [lindex [plot_list] $i]
-                    dict set p xr {}
-                    plot_set_at $i $p
-                }
-            }
-        }
-        csv { plot_cmd_csv [expr {$rest ne "" ? $rest : "[file rootname $::FILE].csv"}] }
-        export {
-            if {$arg ne ""} { set target $arg } else { set target "[file rootname $::FILE].cir" }
-            set ::MSG [export_netlist $target]
-        }
-        gnd - vdd { add_power [string toupper $name] }
-        warn { show_warnings }
-        "" { }
-        default { set ::MSG "comando desconhecido: $name" }
     }
 }
+proc ex_trace {arg rest c} { plot_cmd_trace [regexp -all -inline {\S+} $rest] }
+proc ex_mode {arg rest c} { plot_cmd_mode $rest }
+proc ex_xlim {arg rest c} {
+    lassign [regexp -all -inline {\S+} $rest] a b
+    plot_cmd_xlim $a $b
+}
+proc ex_xfit {arg rest c} {
+    if {[need_schem_screen]} {
+        set i [plot_target]
+        if {$i < 0} { set ::MSG "crie um gráfico com :plot" } else {
+            set p [lindex [plot_list] $i]
+            dict set p xr {}
+            plot_set_at $i $p
+        }
+    }
+}
+proc ex_csv {arg rest c} { plot_cmd_csv [expr {$rest ne "" ? $rest : "[file rootname $::FILE].csv"}] }
+proc ex_export {arg rest c} {
+    set target [expr {$arg ne "" ? $arg : "[file rootname $::FILE].cir"}]
+    set ::MSG [export_netlist $target]
+}
+proc ex_gnd {arg rest c} { add_power GND }
+proc ex_vdd {arg rest c} { add_power VDD }
+proc ex_warn {arg rest c} { show_warnings }
+proc ex_help {arg rest c} { help_open $rest }
 
 proc keyname {k a} {
     switch -- $k {
@@ -223,7 +376,7 @@ proc keyname {k a} {
         Down {return j}
         Up {return k}
         Right {return l}
-        Escape - Return - BackSpace {return $k}
+        Escape - Return - BackSpace - Tab {return $k}
     }
     if {$a eq "\x12"} { return C-r }
     return $a
@@ -268,7 +421,8 @@ proc normal_key {key} {
         }
         n { next_hit 1 }
         N { next_hit -1 }
-        ? { set ::MSG "hjkl mover | w/b símbolos | r/c R/C | i fio | v visual | y/p copiar/colar | m mover | R/F girar/espelhar | x apagar | u/C-r desfazer/refazer | z zoom | / busca | * net | :add TIPO :val VALOR :label :gnd :vdd :warn :sim DIR :export" }
+        ? { help_toggle }
+        Tab { help_tab }
     }
 }
 
@@ -350,6 +504,8 @@ proc search_key {key} {
 proc key_event {k a} {
     set key [keyname $k $a]
     if {$key eq ""} return
+    if {$::HELPOPEN && $::HFOCUS} { help_focus_key $key; return }
+    set ::HNOW [key_desc $::MODE $key]
     switch -- $::MODE {
         N { normal_key $key }
         V { visual_key $key }
@@ -361,11 +517,83 @@ proc key_event {k a} {
     }
 }
 
+# Painel de ajuda (fase H): estado e eventos. O desenho fica em render.tcl.
+proc help_toggle {} {
+    set ::HELPOPEN [expr {!$::HELPOPEN}]
+    set ::HFOCUS 0
+    set ::HFILTER ""
+    set ::HSCROLL 0
+}
+proc help_open {filtro} {
+    set ::HELPOPEN 1
+    set ::HFILTER $filtro
+    set ::HSCROLL 0
+}
+proc help_hit {px py} {
+    expr {$::HELPOPEN && $px >= $::HX && $px < $::HX + $::HW && $py >= $::HY && $py < $::HY + $::HH}
+}
+# Cabeçalho arrasta o painel; o resto do painel consome o clique sem agir no esquemático.
+proc help_press {px py} {
+    if {![help_hit $px $py]} { set ::HFOCUS 0; return 0 }
+    if {$::HFOCUS == 0} { set ::HFOCUS 1 }
+    if {$py < $::HY + $::HDR} {
+        set ::HDRAG 1
+        set ::HDX [expr {$px - $::HX}]
+        set ::HDY [expr {$py - $::HY}]
+    }
+    return 1
+}
+# Tab foca o painel. Com o foco nele, as teclas vão para a ajuda, não para o editor.
+proc help_tab {} {
+    if {$::HELPOPEN} { set ::HFOCUS 1; set ::MSG "" } else { set ::MSG "ajuda fechada: ? abre" }
+}
+proc help_focus_key {key} {
+    if {$::HFOCUS == 2} {
+        switch -- $key {
+            Return - Escape { set ::HFOCUS 1 }
+            BackSpace { set ::HFILTER [string range $::HFILTER 0 end-1]; set ::HSCROLL 0 }
+            default {
+                if {[string length $key] == 1} { append ::HFILTER $key; set ::HSCROLL 0 }
+            }
+        }
+        return
+    }
+    switch -- $key {
+        j { help_scroll -1 }
+        k { help_scroll 1 }
+        J { help_scroll -5 }
+        K { help_scroll 5 }
+        / { set ::HFOCUS 2; set ::HFILTER ""; set ::HSCROLL 0 }
+        ? { help_toggle }
+        Tab - Escape { set ::HFOCUS 0 }
+    }
+}
+proc help_drag {px py} {
+    set ::HX [expr {max(0, min($::CW - $::HW, $px - $::HDX))}]
+    set ::HY [expr {max(0, min($::CH - $::HH, $py - $::HDY))}]
+}
+proc help_scroll {dir} {
+    set ::HSCROLL [expr {max(0, $::HSCROLL - $dir * 40)}]
+}
+proc help_entries {} {
+    set f [string tolower $::HFILTER]
+    set out {}
+    foreach e $::CMDS {
+        if {$f eq "" || [string first $f [string tolower [join $e " "]]] >= 0} { lappend out $e }
+    }
+    return $out
+}
+
 proc mouse_move {px py} {
+    set ::MPX $px
+    set ::MPY $py
     lassign [from_px $px $py] ::CX ::CY
 }
 
 proc mouse_press {px py} {
+    set ::MPX $px
+    set ::MPY $py
+    if {[help_press $px $py]} return
     lassign [from_px $px $py] ::CX ::CY
     if {$::SCREEN eq "schem" && $::MODE eq "N"} {
         set i [plot_at $::CX $::CY]
@@ -422,6 +650,7 @@ proc mouse_b_press {px py} {
 
 # Roda do mouse: zoom no gráfico sob o ponteiro, ou no esquemático.
 proc wheel_event {dir} {
+    if {[help_hit $::MPX $::MPY]} { help_scroll $dir; return }
     set i [plot_at $::CX $::CY]
     if {$::SCREEN eq "schem" && $i >= 0} {
         plot_zoom $i [plot_x_of_sch [lindex [plot_list] $i] $::CX] $dir
@@ -431,6 +660,7 @@ proc wheel_event {dir} {
 }
 
 proc mouse_drag {px py} {
+    if {$::HDRAG} { help_drag $px $py; return }
     lassign [from_px $px $py] ::CX ::CY
     if {$::DRAG} {
         set dx [expr {$::CX - $::LASTX}]
@@ -444,6 +674,7 @@ proc mouse_drag {px py} {
 }
 
 proc mouse_release {} {
+    set ::HDRAG 0
     if {$::DRAWING} {
         commit_shape $::TOOL $::DX0 $::DY0 $::CX $::CY
         set ::DRAWING 0

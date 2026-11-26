@@ -1,5 +1,22 @@
 # Changelog
 
+## Não lançado (0.3a)
+
+### Adicionado
+
+- **Painel de ajuda flutuante**: `?` abre e fecha. Fica sobre o esquemático, arrasta pelo cabeçalho
+  e rola com a roda do mouse. Lista os comandos com uso e descrição.
+- `:help [TEXTO]`: abre a ajuda, filtrando por nome ou descrição quando TEXTO é informado.
+- Foco no painel de ajuda: `Tab` foca o painel; com ele focado, `j`/`k` rolam, `J`/`K` rolam
+  mais rápido, `/` pesquisa dentro do painel, e `Esc` ou `Tab` devolve o foco ao editor.
+- Seção "agora" no topo da ajuda: mostra a descrição da última tecla ou comando, e, na linha de
+  comando, os comandos que casam com o que foi digitado.
+
+### Alterado
+
+- `?` abre o painel de ajuda em vez de mostrar uma linha de atalhos na barra de status.
+- Os comandos `:` são descritos numa tabela (`::CMDS`), e cada um tem um proc `ex_NOME`.
+
 ## 0.2.0
 
 Primeira versão com simulação e gráficos integrados.

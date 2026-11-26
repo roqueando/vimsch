@@ -203,6 +203,56 @@ proc status_text {cur} {
     return [format " %-7s x=%-5d y=%-5d %s | %s" [dict get $names $::MODE] $::CX $::CY [join $info "  "] $::MSG]
 }
 
+proc help_entry_draw {e x y bw} {
+    lassign $e nome aliases uso desc
+    set a [.c create text $x $y -text $uso -anchor nw -fill #f9e2af -font TkFixedFont]
+    set b [.c create text $x [expr {$y + 16}] -text $desc -anchor nw -fill #a6adc8 -width $bw -font TkFixedFont]
+    return [list [list $a $b] [lindex [.c bbox $b] 3]]
+}
+
+proc draw_help {} {
+    set x0 $::HX
+    set y0 $::HY
+    set x1 [expr {$x0 + $::HW}]
+    set y1 [expr {$y0 + $::HH}]
+    set bg #181825
+    set top [expr {$y0 + $::HDR + $::HNOWH + 6}]
+    set bottom [expr {$y1 - 8}]
+    set bw [expr {$::HW - 24}]
+    set x [expr {$x0 + 12}]
+    set entries [help_entries]
+
+    set heights {}
+    set total 0
+    foreach e $entries {
+        lassign [help_entry_draw $e 0 0 $bw] ids h
+        .c delete {*}$ids
+        lappend heights $h
+        incr total [expr {$h + 8}]
+    }
+    set maxScroll [expr {max(0, $total - ($bottom - $top))}]
+    if {$::HSCROLL > $maxScroll} { set ::HSCROLL $maxScroll }
+
+    .c create rectangle $x0 $y0 $x1 $y1 -fill $bg -outline ""
+    set cy 0
+    foreach e $entries h $heights {
+        set sy [expr {$top + $cy - $::HSCROLL}]
+        if {$sy >= $top && $sy + $h <= $bottom} { help_entry_draw $e $x $sy $bw }
+        incr cy [expr {$h + 8}]
+    }
+    .c create rectangle $x0 $y0 $x1 $top -fill $bg -outline ""
+    .c create rectangle $x0 $bottom $x1 $y1 -fill $bg -outline ""
+    .c create rectangle $x0 $y0 $x1 [expr {$y0 + $::HDR}] -fill #313244 -outline ""
+    set sep [expr {$y0 + $::HDR + $::HNOWH}]
+    .c create text $x $sep -text [help_now_text] -width $bw -anchor sw -fill #cdd6f4 -font TkFixedFont
+    .c create line $x0 $sep $x1 $sep -fill #45475a
+    set titulo "Ajuda: [llength $entries] comando(s)"
+    if {$::HFILTER ne ""} { append titulo "  filtro: $::HFILTER" }
+    append titulo [expr {$::HFOCUS ? "  j/k rolam  / busca  Esc volta" : "  ? fecha  Tab foca  roda rola"}]
+    .c create text [expr {$x0 + 8}] [expr {$y0 + 5}] -text $titulo -anchor nw -fill #f9e2af -font TkFixedFont
+    .c create rectangle $x0 $y0 $x1 $y1 -outline [expr {$::HFOCUS ? "#f9e2af" : "#89b4fa"}] -width 2
+}
+
 proc redraw {} {
     .c delete all
     ensure_nets
@@ -236,6 +286,8 @@ proc redraw {} {
     set cc [dict get {N #a6e3a1 W #fab387 M #f38ba8 C #cba6f7 S #89b4fa V #f9e2af Z #94e2d5} $::MODE]
     set r 6
     .c create rectangle [expr {[sx $::CX]-$r}] [expr {[sy $::CY]-$r}] [expr {[sx $::CX]+$r}] [expr {[sy $::CY]+$r}] -outline $cc -width 2
+
+    if {$::HELPOPEN} { draw_help }
 
     set ::STATUS [status_text $cur]
 }
