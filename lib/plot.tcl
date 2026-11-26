@@ -3,10 +3,13 @@
 
 namespace eval ::vs {
 
-set ::PLOT_ML 18
-set ::PLOT_MR 4
-set ::PLOT_MT 14
-set ::PLOT_MB 8
+# Margens em pixels (o texto não muda de tamanho com o zoom): esquerda para os valores do eixo Y,
+# topo para título e legenda, base para os valores do eixo X e a linha do cursor.
+set ::PLOT_ML 72
+set ::PLOT_MR 12
+set ::PLOT_MT 36
+set ::PLOT_MB 46
+set ::PLOT_GRIP 12
 set ::PLOT_W 300
 set ::PLOT_H 180
 set ::PLOT_COLORS {#89b4fa #a6e3a1 #f9e2af #f38ba8 #cba6f7 #94e2d5}
@@ -235,6 +238,18 @@ proc plot_nearest {p x} {
     return $best
 }
 
+# Nome de sinal existente nas variáveis do .raw (sem diferenciar maiúsculas).
+proc plot_has_var {vars nome} {
+    foreach v $vars { if {[string equal -nocase $v $nome]} { return 1 } }
+    return 0
+}
+
+# Texto de um valor do readout: "-" quando o traço não existe nos dados.
+proc fmt_plot_value {v} {
+    if {[string is double -strict $v]} { return [format %.4g $v] }
+    return "-"
+}
+
 # Valor de uma traça no índice dado, no modo do gráfico.
 proc plot_value_at {p name idx} {
     set d [plot_raw [dict get $p data]]
@@ -293,19 +308,83 @@ proc plot_full_range {p} {
     return [plot_xrange $p]
 }
 
+# Área útil do gráfico {ax0 ay0 ax1 ay1} em unidades do esquemático. As margens em pixel
+# viram unidades pelo zoom atual, então textos e traços ficam alinhados em qualquer escala.
+proc plot_inner {p} {
+    set z [expr {double($::Z)}]
+    set x0 [dict get $p x]
+    set y0 [dict get $p y]
+    return [list [expr {$x0 + $::PLOT_ML / $z}] [expr {$y0 + $::PLOT_MT / $z}] \
+        [expr {$x0 + [dict get $p w] - $::PLOT_MR / $z}] [expr {$y0 + [dict get $p h] - $::PLOT_MB / $z}]]
+}
+
 # Mapeamento X do gráfico em unidades do esquemático.
 proc plot_sx_of {p x} {
     lassign [plot_xrange $p] a b
-    set w [expr {[dict get $p w] - $::PLOT_ML - $::PLOT_MR}]
+    lassign [plot_inner $p] ax0 ay0 ax1 ay1
     set span [expr {$b - $a}]
-    if {$span == 0} { return [expr {[dict get $p x] + $::PLOT_ML}] }
-    return [expr {[dict get $p x] + $::PLOT_ML + ($x - $a) / $span * $w}]
+    if {$span == 0} { return $ax0 }
+    return [expr {$ax0 + ($x - $a) / $span * ($ax1 - $ax0)}]
 }
 
 proc plot_x_of_sch {p sx_val} {
     lassign [plot_xrange $p] a b
-    set w [expr {[dict get $p w] - $::PLOT_ML - $::PLOT_MR}]
-    return [expr {$a + ($sx_val - [dict get $p x] - $::PLOT_ML) / double($w) * ($b - $a)}]
+    lassign [plot_inner $p] ax0 ay0 ax1 ay1
+    return [expr {$a + ($sx_val - $ax0) / double($ax1 - $ax0) * ($b - $a)}]
+}
+
+# Parte do gráfico sob o ponto em pixel: {índice move} no cabeçalho, {índice resize} no canto
+# inferior direito, ou vazio (o clique é do cursor).
+proc plot_hit {px py} {
+    if {$::SCREEN ne "schem"} { return {} }
+    set i 0
+    foreach p [plot_list] {
+        set bx0 [sx [dict get $p x]]
+        set by0 [sy [dict get $p y]]
+        set bx1 [sx [expr {[dict get $p x] + [dict get $p w]}]]
+        set by1 [sy [expr {[dict get $p y] + [dict get $p h]}]]
+        if {$px >= $bx0 && $px <= $bx1 && $py >= $by0 && $py <= $by1} {
+            if {$px >= $bx1 - $::PLOT_GRIP && $py >= $by1 - $::PLOT_GRIP} { return [list $i resize] }
+            if {$py <= $by0 + $::PLOT_MT} { return [list $i move] }
+            return {}
+        }
+        incr i
+    }
+    return {}
+}
+
+# Tamanho mínimo em unidades: a área útil precisa de pelo menos 120 x 80 px.
+proc plot_min_size {} {
+    set z [expr {double($::Z)}]
+    set mw [expr {int(ceil(($::PLOT_ML + $::PLOT_MR + 120) / $z / $::G)) * $::G}]
+    set mh [expr {int(ceil(($::PLOT_MT + $::PLOT_MB + 80) / $z / $::G)) * $::G}]
+    return [list $mw $mh]
+}
+
+# Início do arraste (mover ou redimensionar). O cursor já está no ponto do clique.
+proc plot_drag_start {i parte} {
+    set p [lindex [plot_list] $i]
+    push_undo
+    set ::PDRAG [dict create i $i parte $parte sx0 $::CX sy0 $::CY \
+        x0 [dict get $p x] y0 [dict get $p y] w0 [dict get $p w] h0 [dict get $p h]]
+}
+
+# Cada movimento reposiciona o gráfico pelo deslocamento do cursor, em múltiplos do grid.
+proc plot_drag_step {} {
+    set d $::PDRAG
+    set i [dict get $d i]
+    set p [lindex [plot_list] $i]
+    set dx [expr {$::CX - [dict get $d sx0]}]
+    set dy [expr {$::CY - [dict get $d sy0]}]
+    if {[dict get $d parte] eq "move"} {
+        dict set p x [expr {[dict get $d x0] + $dx}]
+        dict set p y [expr {[dict get $d y0] + $dy}]
+    } else {
+        lassign [plot_min_size] mw mh
+        dict set p w [expr {max($mw, [dict get $d w0] + $dx)}]
+        dict set p h [expr {max($mh, [dict get $d h0] + $dy)}]
+    }
+    plot_set_at $i $p
 }
 
 proc need_schem_screen {} {
@@ -323,6 +402,15 @@ proc plot_cmd_trace {names} {
     if {![llength $names]} {
         set vars [plot_vars $p]
         set ::MSG [expr {[llength $vars] ? "variáveis: [join $vars {, }]" : "sem dados: rode :run antes"}]
+        return
+    }
+    set vars [plot_vars $p]
+    set faltam {}
+    foreach n $names {
+        if {[llength $vars] && ![plot_has_var $vars $n]} { lappend faltam $n }
+    }
+    if {[llength $faltam]} {
+        set ::MSG "sinal inexistente: [join $faltam {, }] (variáveis: [join $vars {, }])"
         return
     }
     push_undo
@@ -387,7 +475,7 @@ proc plot_readout {i} {
     if {$xa ne ""} {
         set ia [plot_nearest $p $xa]
         lappend out "A $xname=[format %.4g [plot_x_at $p $ia]]"
-        foreach t [dict get $p traces] { lappend out "$t=[format %.4g [plot_value_at $p $t $ia]]" }
+        foreach t [dict get $p traces] { lappend out "$t=[fmt_plot_value [plot_value_at $p $t $ia]]" }
     }
     if {$xb ne ""} {
         set ib [plot_nearest $p $xb]

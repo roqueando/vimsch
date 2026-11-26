@@ -4,6 +4,22 @@
 
 ### Adicionado
 
+- Janelas móveis (ajuda, log, diretivas) agora usam a área real da janela: podem ir até a borda
+  em tela cheia, e são puxadas para dentro quando a janela diminui.
+- `:unsim DIRETIVA`: remove a diretiva com exatamente aquele texto.
+- `:sims`: janela móvel com as diretivas SPICE. `j`/`k` escolhe, Enter edita (abre `:simset N` pronto),
+  `x` apaga, `a` acrescenta e `Esc` fecha. `:simset N DIRETIVA` troca o texto de uma diretiva.
+- `:fit`: ajusta o zoom e a posição para mostrar todos os componentes, fios, rótulos e gráficos.
+  Use quando se perder na vista; funciona mesmo com conteúdo longe da origem.
+- **Gerador de sinal** (`:gen NOME`): modal centralizado com a forma de onda em formulário.
+  Formas: senoide (`SIN`), pulso (`PULSE`) e triângulo (`TRI`), com a prévia de 2 períodos e o
+  cartão SPICE na tela. `t` troca a forma; Enter ou `:set PARÂMETRO VALOR` edita um valor; `Esc`
+  guarda. O símbolo `G` (`s G` ou `:add G`) usa o gerador pelo nome no campo de valor, e o netlist
+  grava a fonte com a forma, por exemplo `V1 n1 n2 SIN(0 1 2k 0 0)`. Gerador ausente vira `DC 0`
+  e aparece nos avisos. Formato do arquivo: 4 (ganha `gens`; arquivos antigos são migrados).
+- **Gráfico movível e redimensionável**: arrastar o cabeçalho (título e legenda) move o gráfico;
+  arrastar o canto inferior direito muda o tamanho. Os valores dos eixos e o readout do cursor
+  ficam fora da área do traço, e as margens são fixas em pixels, então não se sobrepõem com o zoom.
 - **Painel de ajuda flutuante**: `?` abre e fecha. Fica sobre o esquemático, arrasta pelo cabeçalho
   e rola com a roda do mouse. Lista os comandos com uso e descrição.
 - `:help [TEXTO]`: abre a ajuda, filtrando por nome ou descrição quando TEXTO é informado.
@@ -39,6 +55,16 @@
 - Formato de arquivo versão 3: o documento tem a lista `models`. Arquivos v2 são migrados ao abrir.
 - `?` abre o painel de ajuda em vez de mostrar uma linha de atalhos na barra de status.
 - Os comandos `:` são descritos numa tabela (`::CMDS`), e cada um tem um proc `ex_NOME`.
+
+### Corrigido
+
+- Gráfico com sinal inexistente no `.raw` (por exemplo `v(out)` quando o nó é `f_out`) não derruba
+  mais o desenho nem a simulação. O readout mostra `-` para esse sinal, e `:trace` avisa o nome
+  errado e lista as variáveis disponíveis.
+- `:val` depois de colocar um símbolo (por exemplo `s G` seguido de `:val SQR`) passa a afetar o
+  símbolo sob o cursor, e não a uma seleção antiga que ainda estava ativa.
+- Fontes com referência repetida (por exemplo `V1` duas vezes) não acontecem mais: a próxima
+  referência considera todos os símbolos com o mesmo prefixo, e `:warn` avisa se houver repetição.
 
 ## 0.2.0
 

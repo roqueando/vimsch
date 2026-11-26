@@ -3,7 +3,7 @@
 # uso: wish vimsch.tcl [arquivo.vsch]
 
 set here [file dirname [file normalize [info script]]]
-foreach f {model geom nets ops editor netlist symedit devmodels spice plot render} {
+foreach f {model geom nets ops editor netlist symedit devmodels gen spice plot render} {
     source [file join $here lib $f.tcl]
 }
 
@@ -68,7 +68,14 @@ proc on_press_b {x y} {
     after_event
 }
 
-proc on_sim_state {args} { after_event }
+proc on_resize {w h} {
+    vs::resize_view $w $h
+    after_event
+}
+
+proc on_sim_state {args} {
+    if {[catch {after_event} err]} { set ::MSG "erro no desenho: $err" }
+}
 trace add variable ::SIMBUSY write on_sim_state
 wm title . "vimsch"
 canvas .c -width $::CW -height $::CH -background #1e1e2e -highlightthickness 0
@@ -78,6 +85,7 @@ pack .s -fill x
 
 bind . <Key> {on_key %K %A}
 bind .c <Motion> {on_motion %x %y}
+bind .c <Configure> {on_resize %w %h}
 bind .c <ButtonPress-1> {on_press %x %y}
 bind .c <B1-Motion> {on_drag %x %y}
 bind .c <ButtonRelease-1> {on_release}

@@ -108,10 +108,10 @@ tcltest::test dm-aviso-modelo {símbolo com modelo não definido gera aviso} -se
     expr {[lsearch -glob [::vs::netlist_warnings] "modelo DMOD não definido*"] >= 0}
 } -result 1
 
-tcltest::test dm-migra-v3 {arquivo v2 ganha a lista de modelos vazia e a versão 3} -body {
+tcltest::test dm-migra-v3 {arquivo antigo ganha modelos e geradores vazios e a versão atual} -body {
     set d [::vs::migrate_doc {version 2 syms {} wires {} labels {} sim {}}]
-    list [dict get $d version] [dict exists $d models]
-} -result {3 1}
+    list [dict get $d version] [dict exists $d models] [dict exists $d gens]
+} -result {4 1 1}
 
 tcltest::test dm-modal-esc-guarda {Esc fecha o modal e guarda o modelo no esquemático} -setup {
     ::vs::reset

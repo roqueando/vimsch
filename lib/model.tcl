@@ -2,6 +2,8 @@
 
 namespace eval ::vs {
 
+set ::CW 960
+set ::CH 640
 set ::ZOOMS {1 1.5 2 3 4 6}
 set ::ZDEFAULT 3
 
@@ -60,7 +62,7 @@ proc next_ref {type} {
     set prefix [dict get $::DEF $type prefix]
     set max 0
     dict for {id d} [dict get $::DOC syms] {
-        if {[dict get $d type] ne $type || ![dict exists $d ref]} continue
+        if {![dict exists $d ref] || [dict get $::DEF [dict get $d type] prefix] ne $prefix} continue
         set r [dict get $d ref]
         if {[string match "$prefix*" $r]} {
             set n [string range $r [string length $prefix] end]
@@ -73,7 +75,7 @@ proc next_ref {type} {
 set ::MOVES [dict create h {-1 0} j {0 1} k {0 -1} l {1 0} H {-5 0} J {0 5} K {0 -5} L {5 0}]
 
 set ::VERSION "0.3.0-dev"
-set ::FORMAT 3
+set ::FORMAT 4
 
 # Variáveis que pertencem a cada tela (esquemático ou símbolo).
 set ::SCREEN_VARS {DOC UNDO REDO NEXT SELSYMS SELWIRES SEL CX CY OX OY ZI Z FILE MODE TOOL}
@@ -84,8 +86,6 @@ proc init_state {} {
     set ::Z [lindex $::ZOOMS $::ZI]
     set ::OX 480
     set ::OY 320
-    set ::CW 960
-    set ::CH 640
     set ::DOC [new_doc]
     set ::WARNS {}
     set ::UNDO {}
@@ -124,6 +124,28 @@ proc init_state {} {
     set ::HFOCUS 0
     set ::MODELOPEN 0
     set ::MTEST ""
+    set ::GENOPEN 0
+    set ::LOGOPEN 0
+    set ::SIMEDITOPEN 0
+    set ::SIMSEL 0
+    set ::SEX 60
+    set ::SEY 60
+    set ::SEW 640
+    set ::SEH 320
+    set ::SEDRAG 0
+    set ::SEDX 0
+    set ::SEDY 0
+    set ::LX 40
+    set ::LY 40
+    set ::LW 680
+    set ::LH 380
+    set ::LHDR 24
+    set ::LDRAG 0
+    set ::LDX 0
+    set ::LDY 0
+    set ::LSCROLL 0
+    set ::GEN ""
+    set ::PDRAG ""
     set ::PANNING 0
     set ::SIDE 0
     set ::SIDEW 240
@@ -155,7 +177,7 @@ proc init_state {} {
 }
 
 proc new_doc {} {
-    dict create version $::FORMAT syms [dict create] wires {} labels {} sim {} models [dict create]
+    dict create version $::FORMAT syms [dict create] wires {} labels {} sim {} models [dict create] gens [dict create]
 }
 
 proc reset {} {
@@ -209,7 +231,7 @@ proc validate_doc {doc} {
 # Completa arquivos antigos (sem versão) com os campos do formato atual.
 proc migrate_doc {doc} {
     if {[dict exists $doc version] && [dict get $doc version] >= $::FORMAT} { return $doc }
-    foreach {k def} {labels {} sim {} models {}} {
+    foreach {k def} {labels {} sim {} models {} gens {}} {
         if {![dict exists $doc $k]} { dict set doc $k $def }
     }
     set counter [dict create]

@@ -161,6 +161,17 @@ Modelos de componentes (diodo, transistor, MOSFET) são feitos num formulário, 
 Tipos disponíveis: `D` (diodo), `NPN` e `PNP` (transistores bipolares), `NMOS` e `PMOS`
 (MOSFET nível 1). Os padrões são os do manual do ngspice 47.
 
+## 6c. Gerador de sinal
+
+1. No esquemático, digite `:gen ENTRADA`. Abre um modal centralizado com a forma de onda.
+2. `t` (ou Enter na linha `forma`) troca entre senoide, pulso e triângulo. Os parâmetros que as
+   duas formas têm em comum são mantidos.
+3. Use `j`/`k` para escolher uma linha e Enter para editar o valor. Também dá para digitar
+   `:set AMPLITUDE VALOR` (por exemplo `:set VA 2`). A linha `cartão` mostra o que vai para o SPICE,
+   e a prévia desenha 2 períodos.
+4. `Esc` guarda o gerador. Depois coloque o símbolo `G` com `s G` e mude o valor para o nome do
+   gerador com `:val ENTRADA`. Sem `:sim`, o netlist só tem a fonte.
+
 ## 7. Atalhos do mouse
 
 - Clique num pino: começa um fio. Clique em outros pontos para dobrar, e num pino para concluir.

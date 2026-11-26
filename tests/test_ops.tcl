@@ -189,3 +189,27 @@ tcltest::test ops-copia-fios-selecionados {copiar fios selecionados e colar pres
     ::vs::paste_clip
     lsort [dict get $::DOC wires]
 } -result {{200 0 200 100} {40 0 40 100}}
+
+tcltest::test ops-fit-mostra-tudo {:fit deixa todos os símbolos dentro da tela, mesmo longe da origem} -setup {
+    ::vs::reset
+    ::vs::add_sym R 1000 500
+    ::vs::add_sym R -300 -200
+} -body {
+    ::vs::run_cmd fit
+    set ok 1
+    dict for {id d} [dict get $::DOC syms] {
+        set px [::vs::sx [dict get $d x]]
+        set py [::vs::sy [dict get $d y]]
+        if {$px < 0 || $px > $::CW || $py < 0 || $py > $::CH} { set ok 0 }
+    }
+    list $ok [string match "vista*" $::MSG]
+} -result {1 1}
+
+tcltest::test ops-fit-zoom-maximo {:fit escolhe o maior zoom que ainda cabe} -setup {
+    ::vs::reset
+    ::vs::add_sym R 0 0
+    ::vs::add_sym R 100 0
+} -body {
+    ::vs::run_cmd fit
+    set ::Z
+} -result 4

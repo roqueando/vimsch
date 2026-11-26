@@ -217,12 +217,16 @@ proc paste_clip {} {
 }
 
 # Define o valor (propriedade `value`) dos símbolos selecionados ou do sob o cursor.
+# Valor vai para a seleção. Se o símbolo sob o cursor não estiver nela (por exemplo, o recém-colocado
+# logo após uma seleção antiga), ele é o único alvo.
 proc set_value {v} {
     if {$v eq ""} { set ::MSG "uso: :val VALOR"; return }
-    ensure_selection_at_cursor
-    if {![llength $::SELSYMS]} { set ::MSG "nenhum símbolo aqui"; return }
+    set alvos $::SELSYMS
+    set id [sym_at $::CX $::CY]
+    if {$id ne "" && $id ni $alvos} { set alvos [list $id] }
+    if {![llength $alvos]} { set ::MSG "nenhum símbolo aqui"; return }
     push_undo
-    foreach id $::SELSYMS {
+    foreach id $alvos {
         dict set ::DOC syms $id props value $v
     }
     set ::MSG "valor: $v"
@@ -244,6 +248,72 @@ proc zoom_reset {} {
 proc center_on_cursor {} {
     set ::OX [expr {int(($::CW - [side_w])/2 - $::CX*$::Z)}]
     set ::OY [expr {int($::CH/2 - $::CY*$::Z)}]
+}
+
+# Caixa do conteúdo do esquemático {x0 y0 x1 y1}: símbolos (com margem), fios, rótulos e gráficos.
+proc doc_bounds {} {
+    set xs {}
+    set ys {}
+    dict for {id d} [dict get $::DOC syms] {
+        set x [dict get $d x]
+        set y [dict get $d y]
+        lappend xs [expr {$x - 60}] [expr {$x + 60}]
+        lappend ys [expr {$y - 60}] [expr {$y + 60}]
+    }
+    foreach s [dict get $::DOC wires] {
+        lassign $s x1 y1 x2 y2
+        lappend xs $x1 $x2
+        lappend ys $y1 $y2
+    }
+    foreach lb [label_list] {
+        lassign $lb n lx ly
+        lappend xs $lx
+        lappend ys $ly
+    }
+    foreach p [plot_list] {
+        lappend xs [dict get $p x] [expr {[dict get $p x] + [dict get $p w]}]
+        lappend ys [dict get $p y] [expr {[dict get $p y] + [dict get $p h]}]
+    }
+    if {![llength $xs]} { return {} }
+    return [list [lindex [lsort -integer $xs] 0] [lindex [lsort -integer $ys] 0] \
+        [lindex [lsort -integer $xs] end] [lindex [lsort -integer $ys] end]]
+}
+
+# Zoom: o maior da lista que mostra toda a caixa, com a caixa centralizada na área do esquemático.
+proc fit_view {} {
+    set b [doc_bounds]
+    set aw [expr {$::CW - [side_w] - 40}]
+    set ah [expr {$::CH - 40}]
+    if {$b eq ""} {
+        set ::ZI $::ZDEFAULT
+        set ::Z [lindex $::ZOOMS $::ZI]
+        set ::CX 0
+        set ::CY 0
+        center_on_cursor
+        set ::MSG "esquemático vazio: vista no centro"
+        return
+    }
+    lassign $b x0 y0 x1 y1
+    set ws [expr {max(1, $x1 - $x0)}]
+    set hs [expr {max(1, $y1 - $y0)}]
+    set zi -1
+    for {set i [expr {[llength $::ZOOMS] - 1}]} {$i >= 0} {incr i -1} {
+        set z [lindex $::ZOOMS $i]
+        if {$ws * $z <= $aw && $hs * $z <= $ah} { set zi $i; break }
+    }
+    if {$zi >= 0} {
+        set ::ZI $zi
+        set ::Z [lindex $::ZOOMS $zi]
+    } else {
+        # Conteúdo maior que o menor zoom da lista: zoom fora da lista, arredondado para baixo.
+        set zc [expr {floor(min(double($aw) / $ws, double($ah) / $hs) * 20) / 20.0}]
+        set ::ZI 0
+        set ::Z [expr {max(0.05, $zc)}]
+    }
+    set ::CX [expr {($x0 + $x1) / 2}]
+    set ::CY [expr {($y0 + $y1) / 2}]
+    center_on_cursor
+    set ::MSG "vista ajustada ao conteúdo"
 }
 
 proc pan {dx dy} {

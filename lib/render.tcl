@@ -103,25 +103,38 @@ proc draw_plot {i p} {
     set y0 [dict get $p y]
     set w [dict get $p w]
     set h [dict get $p h]
-    .c create rectangle [sx $x0] [sy $y0] [sx [expr {$x0 + $w}]] [sy [expr {$y0 + $h}]] -outline #585b70
+    set bx0 [sx $x0]
+    set by0 [sy $y0]
+    set bx1 [sx [expr {$x0 + $w}]]
+    set by1 [sy [expr {$y0 + $h}]]
+    .c create rectangle $bx0 $by0 $bx1 $by1 -outline #585b70
+    .c create rectangle [expr {$bx1 - $::PLOT_GRIP}] [expr {$by1 - $::PLOT_GRIP}] $bx1 $by1 -fill #585b70 -outline ""
     set title "plot [expr {$i + 1}]"
     set vars [plot_vars $p]
     if {![llength $vars]} {
-        .c create text [sx [expr {$x0 + $w/2}]] [sy [expr {$y0 + $h/2}]] -text "sem dados: rode :run" -fill #6c7086
-        .c create text [sx [expr {$x0 + 4}]] [sy [expr {$y0 + 2}]] -text $title -fill #a6adc8 -anchor nw
+        .c create text [expr {($bx0 + $bx1) / 2}] [expr {($by0 + $by1) / 2}] -text "sem dados: rode :run" -fill #6c7086
+        .c create text [expr {$bx0 + 6}] [expr {$by0 + 4}] -text $title -fill #a6adc8 -anchor nw
         return
     }
-    if {[llength [dict get $p traces]]} { append title " " [join [dict get $p traces] {, }] }
     if {[plot_outdated $p]} { append title " (desatualizado)" }
     if {[dict get $p mode] ne "lin"} { append title " [dict get $p mode]" }
-    .c create text [sx [expr {$x0 + 4}]] [sy [expr {$y0 + 2}]] -text $title -fill #a6adc8 -anchor nw
+    .c create text [expr {$bx0 + 6}] [expr {$by0 + 4}] -text $title -fill #a6adc8 -anchor nw
+    set lx [expr {$bx0 + 6}]
+    set k 0
+    foreach t [dict get $p traces] {
+        set col [lindex $::PLOT_COLORS [expr {$k % [llength $::PLOT_COLORS]}]]
+        set id [.c create text $lx [expr {$by0 + 20}] -text $t -fill $col -anchor nw]
+        set lx [expr {[lindex [.c bbox $id] 2] + 14}]
+        incr k
+    }
 
-    set ax0 [expr {$x0 + $::PLOT_ML}]
-    set ax1 [expr {$x0 + $w - $::PLOT_MR}]
-    set ay0 [expr {$y0 + $::PLOT_MT}]
-    set ay1 [expr {$y0 + $h - $::PLOT_MB}]
-    .c create rectangle [sx $ax0] [sy $ay0] [sx $ax1] [sy $ay1] -outline #45475a
-    set nb [expr {max(20, int(($ax1 - $ax0) * $::Z))}]
+    lassign [plot_inner $p] ax0 ay0 ax1 ay1
+    set pax0 [sx $ax0]
+    set pay0 [sy $ay0]
+    set pax1 [sx $ax1]
+    set pay1 [sy $ay1]
+    .c create rectangle $pax0 $pay0 $pax1 $pay1 -outline #45475a
+    set nb [expr {max(20, int($pax1 - $pax0))}]
     set series {}
     set lo ""
     set hi ""
@@ -140,10 +153,10 @@ proc draw_plot {i p} {
     }
     if {$hi == $lo} { set lo [expr {$lo - 1}]; set hi [expr {$hi + 1}] }
     lassign [plot_xrange $p] xa xb
-    .c create text [sx [expr {$ax0 - 2}]] [sy $ay0] -text [format %.3g $hi] -anchor ne -fill #6c7086
-    .c create text [sx [expr {$ax0 - 2}]] [sy $ay1] -text [format %.3g $lo] -anchor se -fill #6c7086
-    .c create text [sx $ax0] [sy [expr {$ay1 + 1}]] -text [format %.3g $xa] -anchor nw -fill #6c7086
-    .c create text [sx $ax1] [sy [expr {$ay1 + 1}]] -text [format %.3g $xb] -anchor ne -fill #6c7086
+    .c create text [expr {$pax0 - 6}] $pay0 -text [format %.3g $hi] -anchor ne -fill #6c7086
+    .c create text [expr {$pax0 - 6}] $pay1 -text [format %.3g $lo] -anchor se -fill #6c7086
+    .c create text $pax0 [expr {$pay1 + 4}] -text [format %.3g $xa] -anchor nw -fill #6c7086
+    .c create text $pax1 [expr {$pay1 + 4}] -text [format %.3g $xb] -anchor ne -fill #6c7086
 
     set k 0
     foreach t [dict get $p traces] {
@@ -151,24 +164,23 @@ proc draw_plot {i p} {
         set pts {}
         foreach e [lindex $series $k] {
             lassign $e bx mn mx
-            set px [plot_sx_of $p $bx]
-            set ymn [expr {$ay1 - ($mn - $lo) / ($hi - $lo) * ($ay1 - $ay0)}]
-            set ymx [expr {$ay1 - ($mx - $lo) / ($hi - $lo) * ($ay1 - $ay0)}]
-            .c create line [sx $px] [sy $ymn] [sx $px] [sy $ymx] -fill $col
-            lappend pts [sx $px] [sy [expr {($ymn + $ymx) / 2.0}]]
+            set px [sx [plot_sx_of $p $bx]]
+            set ymn [expr {$pay1 - ($mn - $lo) / ($hi - $lo) * ($pay1 - $pay0)}]
+            set ymx [expr {$pay1 - ($mx - $lo) / ($hi - $lo) * ($pay1 - $pay0)}]
+            .c create line $px $ymn $px $ymx -fill $col
+            lappend pts $px [expr {($ymn + $ymx) / 2.0}]
         }
         if {[llength $pts] >= 4} { .c create line {*}$pts -fill $col }
-        .c create text [sx [expr {$x0 + $w - 4}]] [sy [expr {$y0 + 2 + 10 * $k}]] -text $t -fill $col -anchor ne
         incr k
     }
     foreach which {A B} {
         set cx [get_cursor $i $which]
         if {$cx eq ""} continue
-        set px [plot_sx_of $p $cx]
-        .c create line [sx $px] [sy $ay0] [sx $px] [sy $ay1] -fill #f9e2af -dash {2 2}
+        set px [sx [plot_sx_of $p $cx]]
+        .c create line $px $pay0 $px $pay1 -fill #f9e2af -dash {2 2}
     }
     if {[get_cursor $i A] ne "" || [get_cursor $i B] ne ""} {
-        .c create text [sx [expr {$x0 + 4}]] [sy [expr {$y0 + $h - 2}]] -text [plot_readout $i] -fill #f9e2af -anchor sw
+        .c create text [expr {$bx0 + 6}] [expr {$by1 - 6}] -text [plot_readout $i] -fill #f9e2af -anchor sw
     }
 }
 
@@ -200,6 +212,7 @@ proc status_text {cur} {
     }
     if {[llength $::WARNS]} { lappend info "avisos:[llength $::WARNS]" }
     if {$::MODELOPEN} { lappend info "modelo:[dict get $::MODEL nome]" }
+    if {$::GENOPEN} { lappend info "gerador:[dict get $::GEN nome]" }
     if {$::PICK ne ""} { lappend info "colocando:$::PICK" }
     if {$::SIMBUSY} { lappend info "simulando" }
     if {$::SCREEN eq "symbol"} { lappend info "ferramenta:$::TOOL" }
@@ -387,6 +400,177 @@ proc draw_model_test {} {
     .c create text [expr {$x0 + 16}] [expr {$y0 + $h - 22}] -text {Esc ou q fecha o gráfico} -anchor nw -fill #6c7086 -font TkFixedFont
 }
 
+# Gerador de sinal: modal centralizado com a forma em formulário e a prévia de 2 períodos.
+proc draw_gen_modal {} {
+    set g $::GEN
+    set tipo [dict get $g tipo]
+    set params [dict get $::GTYPES $tipo params]
+    set rows [expr {1 + [llength $params]}]
+    set w 880
+    set topo [expr {64 + $rows * 20 + 34}]
+    set h [expr {$topo + 110 + 40}]
+    set x0 [expr {($::CW - $w) / 2}]
+    set y0 [expr {($::CH - $h) / 2}]
+    .c create rectangle 0 0 $::CW $::CH -fill #11111b -stipple gray50 -outline ""
+    .c create rectangle $x0 $y0 [expr {$x0 + $w}] [expr {$y0 + $h}] -fill #181825 -outline #fab387 -width 2
+    set x [expr {$x0 + 16}]
+    .c create text $x [expr {$y0 + 14}] -text "gerador [dict get $g nome] ($tipo): [dict get $::GTYPES $tipo label]" \
+        -anchor nw -fill #fab387 -font TkFixedFont
+    .c create text $x [expr {$y0 + 40}] -text [format "%-10s %-14s %-14s %-8s %s" parâmetro valor padrão unidade descrição] \
+        -anchor nw -fill #6c7086 -font TkFixedFont
+    set defs [gen_defaults $tipo]
+    for {set i 0} {$i < $rows} {incr i} {
+        set y [expr {$y0 + 64 + $i * 20}]
+        if {$i == [dict get $g linha]} {
+            .c create rectangle [expr {$x0 + 8}] [expr {$y - 2}] [expr {$x0 + $w - 8}] [expr {$y + 16}] -fill #313244 -outline ""
+        }
+        if {$i == 0} {
+            set pn forma
+            set valor $tipo
+            set padrao SIN
+            set pun -
+            set pdesc {senoide, pulso ou triângulo (t troca)}
+        } else {
+            lassign [lindex $params [expr {$i - 1}]] pn pdef pun pdesc
+            set valor [dict get $g params $pn]
+            set padrao $pdef
+        }
+        set cor [expr {$valor eq $padrao ? "#cdd6f4" : "#a6e3a1"}]
+        .c create text $x $y -text [format "%-10s %-14s %-14s %-8s %s" $pn $valor $padrao $pun $pdesc] \
+            -anchor nw -fill $cor -font TkFixedFont
+    }
+    .c create text $x [expr {$y0 + 64 + $rows * 20 + 6}] -text "cartão: [gen_card $g]" \
+        -anchor nw -fill #94e2d5 -font TkFixedFont -width [expr {$w - 32}]
+
+    set top [expr {$y0 + $topo}]
+    set bx0 [expr {$x0 + 90}]
+    set bx1 [expr {$x0 + $w - 30}]
+    .c create rectangle $bx0 $top $bx1 [expr {$top + 110}] -outline #45475a
+    set pts [gen_preview $g]
+    if {[llength $pts] < 4} {
+        .c create text $bx0 $top -text "período inválido: confira FREQ ou PER" -anchor nw -fill #f38ba8 -font TkFixedFont
+    } else {
+        set ys {}
+        foreach {t y} $pts { lappend ys $y }
+        set ymin [lindex [lsort -real $ys] 0]
+        set ymax [lindex [lsort -real $ys] end]
+        if {$ymax == $ymin} { set ymax [expr {$ymin + 1}] }
+        set tmax [lindex $pts end-1]
+        set coords {}
+        foreach {t y} $pts {
+            lappend coords [expr {$bx0 + $t / $tmax * ($bx1 - $bx0)}] [expr {$top + 110 - ($y - $ymin) / ($ymax - $ymin) * 110}]
+        }
+        .c create line {*}$coords -fill #a6e3a1 -width 2
+        .c create text [expr {$bx0 - 6}] $top -text [format %.3g $ymax] -anchor ne -fill #6c7086 -font TkFixedFont
+        .c create text [expr {$bx0 - 6}] [expr {$top + 110}] -text [format %.3g $ymin] -anchor se -fill #6c7086 -font TkFixedFont
+        .c create text $bx1 [expr {$top + 114}] -text "2 períodos" -anchor ne -fill #a6adc8 -font TkFixedFont
+    }
+    .c create text $x [expr {$y0 + $h - 22}] \
+        -text {j/k escolhe  Enter edita  t troca a forma  x volta ao padrão  Esc guarda e fecha} \
+        -anchor nw -fill #6c7086 -font TkFixedFont
+}
+
+# Linhas do log com nível: erro, aviso ou info (mesma regra de log_entries em spice.tcl).
+proc log_lines {} {
+    set out {}
+    foreach line [split $::SIMOUT \n] {
+        set trim [string trim $line]
+        if {$trim eq ""} continue
+        if {[regexp -nocase {error|singular|timestep too small|no such} $trim]} {
+            lappend out [list erro $trim]
+        } elseif {[regexp -nocase {warning} $trim]} {
+            lappend out [list aviso $trim]
+        } else {
+            lappend out [list info $trim]
+        }
+    }
+    return $out
+}
+
+# Desenha uma linha do log com quebra de texto; devolve a altura ocupada.
+proc log_line_draw {nivel texto x y bw} {
+    set cor [dict get {erro #f38ba8 aviso #f9e2af info #a6adc8} $nivel]
+    set id [.c create text $x $y -text $texto -width $bw -anchor nw -fill $cor -font TkFixedFont]
+    set b [.c bbox $id]
+    return [list $id [expr {[lindex $b 3] - [lindex $b 1] + 2}]]
+}
+
+proc draw_log {} {
+    set x0 $::LX
+    set y0 $::LY
+    set x1 [expr {$x0 + $::LW}]
+    set y1 [expr {$y0 + $::LH}]
+    set bg #181825
+    set top [expr {$y0 + $::LHDR + 8}]
+    set bottom [expr {$y1 - 8}]
+    set bw [expr {$::LW - 24}]
+    set x [expr {$x0 + 12}]
+    set linhas [log_lines]
+    .c create rectangle $x0 $y0 $x1 $y1 -fill $bg -outline ""
+
+    # Primeira passagem: mede tudo para limitar a rolagem.
+    set total 0
+    foreach l $linhas {
+        lassign $l nivel texto
+        lassign [log_line_draw $nivel $texto $x 0 $bw] id h
+        .c delete $id
+        incr total $h
+    }
+    set maxScroll [expr {max(0, $total - ($bottom - $top))}]
+    if {$::LSCROLL > $maxScroll} { set ::LSCROLL $maxScroll }
+
+    # Segunda passagem: só o que cai na área de texto.
+    set cy 0
+    foreach l $linhas {
+        lassign $l nivel texto
+        set py [expr {$top + $cy - $::LSCROLL}]
+        lassign [log_line_draw $nivel $texto $x $py $bw] id h
+        if {$py < $top || $py + $h > $bottom} { .c delete $id }
+        incr cy $h
+    }
+    if {![llength $linhas]} {
+        .c create text $x $top -text "sem saída ainda: rode :run" -anchor nw -fill #6c7086 -font TkFixedFont
+    }
+    .c create rectangle $x0 $y0 $x1 $top -fill $bg -outline ""
+    .c create rectangle $x0 $bottom $x1 $y1 -fill $bg -outline ""
+    .c create rectangle $x0 $y0 $x1 [expr {$y0 + $::LHDR}] -fill #313244 -outline ""
+    set erros 0
+    foreach l $linhas { if {[lindex $l 0] eq "erro"} { incr erros } }
+    .c create text [expr {$x0 + 8}] [expr {$y0 + 5}] \
+        -text "log do ngspice: [llength $linhas] linha(s), $erros erro(s)  roda rola  arraste o cabeçalho" \
+        -anchor nw -fill #94e2d5 -font TkFixedFont
+    .c create rectangle $x0 $y0 $x1 $y1 -outline #94e2d5 -width 2
+}
+
+# Janela de diretivas (:sims). Mostra uma linha por diretiva; a escolhida fica destacada.
+proc draw_sims {} {
+    set x0 $::SEX
+    set y0 $::SEY
+    set x1 [expr {$x0 + $::SEW}]
+    set y1 [expr {$y0 + $::SEH}]
+    .c create rectangle $x0 $y0 $x1 $y1 -fill #181825 -outline #f9e2af -width 2
+    .c create rectangle $x0 $y0 $x1 [expr {$y0 + 24}] -fill #313244 -outline ""
+    set lista [sim_lines]
+    .c create text [expr {$x0 + 8}] [expr {$y0 + 5}] \
+        -text "diretivas: [llength $lista]  j/k  Enter edita  x apaga  a nova  Esc" \
+        -anchor nw -fill #f9e2af -font TkFixedFont
+    if {![llength $lista]} {
+        .c create text [expr {$x0 + 16}] [expr {$y0 + 40}] -text "nenhuma diretiva: a acrescenta uma" \
+            -anchor nw -fill #6c7086 -font TkFixedFont
+        return
+    }
+    set linhas [expr {($::SEH - 40) / 20}]
+    set ini [expr {max(0, $::SIMSEL - $linhas + 1)}]
+    for {set i $ini} {$i < [llength $lista] && $i < $ini + $linhas} {incr i} {
+        set y [expr {$y0 + 36 + ($i - $ini) * 20}]
+        if {$i == $::SIMSEL} {
+            .c create rectangle [expr {$x0 + 6}] [expr {$y - 2}] [expr {$x1 - 6}] [expr {$y + 16}] -fill #313244 -outline ""
+        }
+        .c create text [expr {$x0 + 16}] $y -text [format "%2d  %s" $i [lindex $lista $i]] \
+            -anchor nw -fill [expr {$i == $::SIMSEL ? "#cdd6f4" : "#a6adc8"}] -font TkFixedFont -width [expr {$::SEW - 40}]
+    }
+}
+
 proc redraw {} {
     .c delete all
     ensure_nets
@@ -424,7 +608,10 @@ proc redraw {} {
     if {$::PICK ne "" && $::MODE eq "N" && $::SCREEN eq "schem" && $::MPX >= [side_w]} { draw_pick_ghost }
     if {[side_w] > 0} { draw_sidebar }
     if {$::MODELOPEN} { draw_model_modal }
+    if {$::GENOPEN} { draw_gen_modal }
     if {$::MTEST ne ""} { draw_model_test }
+    if {$::LOGOPEN} { draw_log }
+    if {$::SIMEDITOPEN} { draw_sims }
     if {$::HELPOPEN} { draw_help }
 
     set ::STATUS [status_text $cur]

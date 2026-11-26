@@ -224,3 +224,85 @@ tcltest::test plot-simulacao-completa {simulação real: o gráfico recebe os da
 } -result {1 0 1 1 relative}
 
 file delete -force /tmp/opencode/vimsch_sim_test
+
+tcltest::test plot-move-cabecalho {arrastar o cabeçalho move o gráfico pelo deslocamento do cursor} -setup {
+    ::vs::reset
+    ::vs::plot_add 100 100
+} -body {
+    ::vs::mouse_press [::vs::sx 110] [::vs::sy 100]
+    ::vs::mouse_drag [::vs::sx 140] [::vs::sy 100]
+    ::vs::mouse_release
+    set p [lindex [::vs::plot_list] 0]
+    list [dict get $p x] [dict get $p y]
+} -result {130 100}
+
+tcltest::test plot-redimensiona-canto {arrastar o canto inferior direito muda a largura e a altura} -setup {
+    ::vs::reset
+    ::vs::plot_add 100 100
+} -body {
+    ::vs::mouse_press [::vs::sx 400] [::vs::sy 280]
+    ::vs::mouse_drag [::vs::sx 440] [::vs::sy 300]
+    ::vs::mouse_release
+    set p [lindex [::vs::plot_list] 0]
+    list [dict get $p w] [dict get $p h]
+} -result {340 200}
+
+tcltest::test plot-nao-passa-do-minimo {redimensionar não deixa o gráfico menor que a área mínima} -setup {
+    ::vs::reset
+    ::vs::plot_add 100 100
+} -body {
+    ::vs::mouse_press [::vs::sx 400] [::vs::sy 280]
+    ::vs::mouse_drag [::vs::sx 100] [::vs::sy 100]
+    ::vs::mouse_release
+    set p [lindex [::vs::plot_list] 0]
+    expr {[dict get $p w] >= [lindex [::vs::plot_min_size] 0] && [dict get $p h] >= [lindex [::vs::plot_min_size] 1]}
+} -result 1
+
+tcltest::test plot-margens-em-pixel {as margens têm o mesmo tamanho em pixel em qualquer zoom} -setup {
+    ::vs::reset
+    ::vs::plot_add 100 100
+} -body {
+    set p [lindex [::vs::plot_list] 0]
+    set out {}
+    foreach z {1 6} {
+        set ::Z $z
+        lassign [::vs::plot_inner $p] ax0 ay0 ax1 ay1
+        lappend out [expr {round(($ax0 - 100) * $z)}] [expr {round(($ay0 - 100) * $z)}]
+    }
+    set ::Z 3
+    set out
+} -result {72 36 72 36}
+
+tcltest::test plot-ida-e-volta {a conversão de X vai e volta pela área útil em qualquer zoom} -setup {
+    ::vs::reset
+    ::vs::plot_add 100 100
+    dict set ::PLOTCUR 0A 0
+} -body {
+    set p [lindex [::vs::plot_list] 0]
+    set ok 1
+    foreach z {1 3 6} {
+        set ::Z $z
+        set v [::vs::plot_x_of_sch $p [::vs::plot_sx_of $p 0.5]]
+        if {abs($v - 0.5) > 1e-9} { set ok 0 }
+    }
+    set ::Z 3
+    set ok
+} -result 1
+
+tcltest::test plot-sinal-inexistente-readout {traço sem dados no .raw aparece como "-" no readout, sem erro} -setup {
+    th_plot_with_data
+    ::vs::plot_cmd_trace {v(nao_existe)}
+} -body {
+    set p [lindex [::vs::plot_list] 0]
+    dict set p traces {v(nao_existe)}
+    ::vs::plot_set_at 0 $p
+    ::vs::set_cursor 0 A 0.5
+    string match "*v(nao_existe)=-*" [::vs::plot_readout 0]
+} -result 1
+
+tcltest::test plot-trace-avisa-nome-errado {:trace com nome que não existe no .raw avisa e não adiciona} -setup {
+    th_plot_with_data
+} -body {
+    ::vs::plot_cmd_trace {v(nao_existe)}
+    list [dict get [lindex [::vs::plot_list] 0] traces] [string match "sinal inexistente*" $::MSG]
+} -result {{} 1}

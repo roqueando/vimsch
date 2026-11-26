@@ -26,6 +26,8 @@ Este é o repositório git (`projects/vimsch`); o diretório pessoal acima dele 
 - Documento (`DOC`) é um dicionário Tcl gravado como texto: chaves `syms`, `wires`, `labels`, `sim`, `models`, `plots`, `version`. Mudou o formato? Atualize `new_doc`, `validate_doc` e `migrate_doc` (em `model.tcl`), e acrescente um teste de migração. `FORMAT` é 3.
 - Formulário de modelo é um modal (`::MODELOPEN` = 1, dados em `::MODEL`), não uma tela: o esquemático e seu `DOC` ficam intactos. `model_leave` fecha e grava em `DOC models`. Com o modal aberto, `run_cmd` bloqueia os comandos que não são dele (lista em `run_cmd`), e os cliques são ignorados.
 - Símbolo com campo `model` (D, NPN, PNP) tem o valor como nome de modelo. `spice_element` não aplica `spice_value` nesse valor, porque `1N4148` viraria `1.4148N`.
+- Gerador de sinal (`:gen`) é outro modal (`GENOPEN` = 1, dados em `::GEN`), guardado em `DOC gens` por `gen_leave`. Os handlers de mouse e teclas usam `modal_open` (modelo ou gerador), não `MODELOPEN` direto.
+- Gráfico: as margens são em pixels (`PLOT_ML`, `PLOT_MT`...). Converta com `plot_inner`, nunca com margens em unidades. Arrastar o cabeçalho move e o canto redimensiona (`plot_hit`, `plot_drag_step`).
 - Nets e avisos são recalculados só quando `DOC` muda (`ensure_nets`, cache por valor). Não crie estado paralelo que dependa de ordem de cálculo.
 - A biblioteca lateral (`SIDE`) desloca o esquemático: `sx`, `from_px` e o centro do zoom usam `side_w`. Qualquer conversão entre pixel e coordenada do esquemático deve passar por essas funções, nunca por `OX` direto.
 - Gráficos guardam o caminho do `.raw` relativo à pasta do `.vsch` (`plot_data_path`). Não grave caminho absoluto.

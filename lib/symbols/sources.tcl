@@ -11,3 +11,10 @@ set src_leads {{0 -40 0 -16} {0 16 0 40}}
     pins {{+ 0 -40} {- 0 40}} \
     lines [concat $src_leads [::vs::circle_lines 0 0 16 12] \
         {{0 12 0 -10} {-4 -6 0 -10} {0 -10 4 -6}}]]
+
+# Gerador de sinal: o valor é o nome do gerador (ver :gen). Sem gerador, vira fonte DC 0.
+::vs::def_symbol G [list desc {gerador de sinal: senoide, pulso ou triângulo (forma em :gen)} key G \
+    prefix V default {value GEN1} gen 1 spice {@R @1 @2 @V} \
+    pins {{+ 0 -40} {- 0 40}} \
+    lines [concat $src_leads [::vs::circle_lines 0 0 16 12] \
+        {{-10 0 -7 -5} {-7 -5 -3 -2} {-3 -2 0 0} {0 0 3 2} {3 2 7 5} {7 5 10 0}}]]

@@ -10,7 +10,7 @@ tcltest::test formato-gravado {arquivo novo grava a versão do formato} -setup {
     dict get $text version
 } -cleanup {
     file delete -force $path
-} -result 3
+} -result 4
 
 tcltest::test formato-migra-v1 {arquivo sem versão ganha referência, valor e campos padrão} -setup {
     ::vs::reset
@@ -24,7 +24,7 @@ tcltest::test formato-migra-v1 {arquivo sem versão ganha referência, valor e c
     list [dict get $::DOC version] [dict get $d ref] [dict get $d props value] [dict get $d rot] [dict get $d mir]
 } -cleanup {
     file delete -force $path
-} -result {3 R1 1k 0 0}
+} -result {4 R1 1k 0 0}
 
 tcltest::test formato-migra-netlist {netlist de um arquivo antigo é gerado normalmente} -setup {
     ::vs::reset
@@ -91,5 +91,5 @@ tcltest::test versao-comando {:version mostra a versão e o formato} -setup {
 } -body {
     th_keys ":version"
     th_ret
-    list [string match "vimsch 0.3*" $::MSG] [string match "*formato 3*" $::MSG]
+    list [string match "vimsch 0.3*" $::MSG] [string match "*formato 4*" $::MSG]
 } -result {1 1}

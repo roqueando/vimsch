@@ -36,7 +36,12 @@ proc spice_element {id d} {
     set spec [dict get $::DEF [dict get $d type]]
     if {![dict exists $spec spice]} { return "" }
     # Nome de modelo não passa por spice_value: "1N4148" viraria "1.4148N".
-    set valor [expr {[dict exists $spec model] || [dict exists $spec mkind] ? [prop_value $d] : [spice_value [prop_value $d]]}]
+    if {[dict exists $spec gen]} {
+        set valor [gen_netlist [prop_value $d]]
+        if {$valor eq ""} { set valor "DC 0" }
+    } else {
+        set valor [expr {[dict exists $spec model] || [dict exists $spec mkind] ? [prop_value $d] : [spice_value [prop_value $d]]}]
+    }
     set map [list @R [dict get $d ref] @V $valor]
     set i 1
     foreach n [sym_nodes $id] {
@@ -85,12 +90,28 @@ proc netlist_warnings {} {
         if {[dict get $d type] eq "GND"} { set hasGnd 1 }
     }
     if {!$hasGnd} { lappend out "sem GND: o nó 0 não existe" }
+    set refs [dict create]
+    dict for {id d} [dict get $::DOC syms] {
+        if {![dict exists $d ref] || [dict get $d ref] eq ""} continue
+        dict lappend refs [dict get $d ref] $id
+    }
+    dict for {r ids} $refs {
+        if {[llength $ids] > 1} { lappend out "referência $r repetida ([llength $ids] símbolos)" }
+    }
     dict for {id d} [dict get $::DOC syms] {
         set spec [dict get $::DEF [dict get $d type]]
         if {![dict exists $spec model]} continue
         set m [prop_value $d]
         if {![dict exists [dict get $::DOC models] $m]} {
             lappend out "modelo $m não definido (use :model $m [dict get $spec model])"
+        }
+    }
+    dict for {id d} [dict get $::DOC syms] {
+        set spec [dict get $::DEF [dict get $d type]]
+        if {![dict exists $spec gen]} continue
+        set g [prop_value $d]
+        if {![dict exists [dict get $::DOC gens] $g]} {
+            lappend out "gerador $g não definido (use :gen $g)"
         }
     }
     if {![llength [sim_lines]]} { lappend out "sem diretiva de simulação (use :sim)" }

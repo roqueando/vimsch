@@ -127,6 +127,9 @@ set ::CMDS {
     {val {} {:val VALOR} {define o valor do símbolo sob o cursor}}
     {sim {} {:sim DIRETIVA} {acrescenta uma diretiva SPICE (ex.: .tran 1u 1m)}}
     {simclear {} {:simclear} {remove todas as diretivas SPICE}}
+    {unsim {} {:unsim DIRETIVA} {remove a diretiva com exatamente este texto (ex.: :unsim .tran 1u 1m)}}
+    {simset {} {:simset N DIRETIVA} {troca o texto da diretiva N (número mostrado em :sims)}}
+    {sims {} {:sims} {abre a janela móvel de diretivas: j/k escolhe, Enter edita, x apaga, a acrescenta}}
     {run {} {:run} {roda o ngspice em segundo plano}}
     {plot {} {:plot} {cria um gráfico no cursor}}
     {unplot {} {:unplot} {remove o gráfico sob o cursor}}
@@ -141,9 +144,12 @@ set ::CMDS {
     {warn {} {:warn} {lista os avisos do esquemático}}
     {help {} {:help [TEXTO]} {abre a ajuda com a lista de comandos; TEXTO filtra por nome ou descrição}}
     {model {} {:model NOME [TIPO]} {abre o formulário de um modelo SPICE (TIPO: D, NPN, PNP, NMOS, PMOS); :model test roda o teste}}
-    {set {} {:set PARÂMETRO VALOR} {define um parâmetro do modelo aberto}}
+    {gen {} {:gen NOME} {abre o formulário de um gerador de sinal (senoide, pulso ou triângulo) para o símbolo G}}
+    {set {} {:set PARÂMETRO VALOR} {define um parâmetro do modelo ou do gerador aberto}}
     {unset {} {:unset [PARÂMETRO]} {volta um parâmetro do modelo ao padrão}}
     {lib {} {:lib} {mostra ou esconde a biblioteca lateral de símbolos (tecla B)}}
+    {fit {} {:fit} {ajusta o zoom e a posição para mostrar todos os componentes, fios e gráficos}}
+    {log {} {:log} {abre ou fecha a janela móvel com o log do ngspice (arraste pelo cabeçalho; roda rola)}}
 }
 
 # Teclas por modo (N normal, V visual, Z zoom, W fio, M mover, C comando, S busca).
@@ -191,6 +197,7 @@ set ::KEYS {
     {P x {volta o parâmetro selecionado ao padrão}}
     {P d {volta o parâmetro selecionado ao padrão}}
     {P : {abre a linha de comando: :w grava na biblioteca, :schem volta}}
+    {P t {no gerador, troca a forma de onda (senoide, pulso, triângulo)}}
     {V h {estende a seleção para a esquerda}}
     {V j {estende a seleção para baixo}}
     {V k {estende a seleção para cima}}
@@ -277,6 +284,10 @@ proc run_cmd {c} {
         set ::MSG "indisponível na tela de modelo (use :schem)"
         return
     }
+    if {$::GENOPEN && [lindex $e 0] ni {set unset gen help version q q! schem}} {
+        set ::MSG "indisponível na tela de gerador (use :schem)"
+        return
+    }
     set ::HNOW "[lindex $e 2]: [lindex $e 3]"
     ex_[lindex $e 0] $arg $rest $c
 }
@@ -284,6 +295,7 @@ proc run_cmd {c} {
 proc ex_target {arg} { expr {$arg ne "" ? $arg : $::FILE} }
 
 proc ex_w {arg rest c} {
+    if {$::GENOPEN} { set ::MSG "Esc guarda o gerador; depois :w grava o arquivo"; return }
     if {$::MODELOPEN} { set ::MSG [model_save]; return }
     set ::MSG [save_doc [ex_target $arg]]
 }
@@ -332,6 +344,7 @@ proc ex_save {arg rest c} {
     set ::MSG [save_symbol]
 }
 proc ex_schem {arg rest c} {
+    if {$::GENOPEN} { gen_leave; return }
     if {$::MODELOPEN} { model_leave; return }
     switch_screen schem
 }
@@ -345,13 +358,21 @@ proc ex_model {arg rest c} {
     if {![need_schem_screen]} return
     open_model $arg [string toupper [lindex $rest 1]]
 }
+proc ex_gen {arg rest c} {
+    if {$arg eq ""} { set ::MSG "uso: :gen NOME"; return }
+    if {$::GENOPEN} { gen_leave }
+    if {![need_schem_screen]} return
+    open_gen $arg
+}
 proc ex_set {arg rest c} {
+    if {$::GENOPEN} { gen_cmd_set $rest; return }
     if {!$::MODELOPEN} { set ::MSG "abra um modelo com :model NOME TIPO antes"; return }
     lassign [regexp -all -inline {\S+} $rest] nome valor
     if {$nome eq "" || $valor eq ""} { set ::MSG "uso: :set PARÂMETRO VALOR"; return }
     set ::MSG [model_set $nome $valor]
 }
 proc ex_unset {arg rest c} {
+    if {$::GENOPEN} { set ::MSG "use :set NOME VALOR no gerador; t troca a forma"; return }
     if {!$::MODELOPEN} { set ::MSG "abra um modelo com :model NOME TIPO antes"; return }
     set nome [lindex [regexp -all -inline {\S+} $rest] 0]
     if {$nome eq ""} { set nome [model_row_name] }
@@ -371,6 +392,25 @@ proc ex_sim {arg rest c} {
     dict lappend ::DOC sim $rest
     set ::MSG "diretiva: $rest"
 }
+proc ex_unsim {arg rest c} {
+    set texto [string trim $rest]
+    if {$texto eq ""} { set ::MSG "uso: :unsim DIRETIVA"; return }
+    set lista [sim_lines]
+    set i [lsearch -exact $lista $texto]
+    if {$i < 0} { set ::MSG "diretiva não encontrada: $texto"; return }
+    push_undo
+    dict set ::DOC sim [lreplace $lista $i $i]
+    set ::MSG "diretiva removida: $texto"
+}
+proc ex_simset {arg rest c} {
+    if {![regexp {^(\d+)\s+(.+)$} [string trim $rest] -> n texto]} { set ::MSG "uso: :simset N DIRETIVA"; return }
+    set lista [sim_lines]
+    if {$n >= [llength $lista]} { set ::MSG "não há diretiva $n"; return }
+    push_undo
+    dict set ::DOC sim [lreplace $lista $n $n [string trim $texto]]
+    set ::MSG "diretiva $n: [string trim $texto]"
+}
+proc ex_sims {arg rest c} { sims_toggle }
 proc ex_simclear {arg rest c} {
     push_undo
     dict set ::DOC sim {}
@@ -416,6 +456,10 @@ proc ex_gnd {arg rest c} { add_power GND }
 proc ex_vdd {arg rest c} { add_power VDD }
 proc ex_warn {arg rest c} { show_warnings }
 proc ex_lib {arg rest c} { side_toggle }
+proc ex_log {arg rest c} { log_toggle }
+proc ex_fit {arg rest c} {
+    if {[need_schem_screen]} { fit_view }
+}
 proc ex_help {arg rest c} { help_open $rest }
 
 proc keyname {k a} {
@@ -556,8 +600,10 @@ proc key_event {k a} {
     set key [keyname $k $a]
     if {$key eq ""} return
     if {$::HELPOPEN && $::HFOCUS} { help_focus_key $key; return }
-    set ::HNOW [key_desc [expr {$::MODELOPEN && $::MODE eq "N" ? "P" : $::MODE}] $key]
+    set ::HNOW [key_desc [expr {[modal_open] && $::MODE eq "N" ? "P" : $::MODE}] $key]
     if {$::MODELOPEN && $::MODE eq "N"} { model_key $key; return }
+    if {$::GENOPEN && $::MODE eq "N"} { gen_key $key; return }
+    if {$::SIMEDITOPEN && $::MODE eq "N"} { sims_key $key; return }
     switch -- $::MODE {
         N { normal_key $key }
         V { visual_key $key }
@@ -568,6 +614,105 @@ proc key_event {k a} {
         S { search_key $key }
         B { lib_key $key }
     }
+}
+
+# Tamanho real da área de desenho. Ao mudar, as janelas móveis são presas de novo na área.
+proc resize_view {w h} {
+    if {$w < 1 || $h < 1} return
+    set ::CW $w
+    set ::CH $h
+    clamp_panels
+}
+
+proc clamp_panels {} {
+    set ::HX [expr {max(0, min($::CW - $::HW, $::HX))}]
+    set ::HY [expr {max(0, min($::CH - $::HH, $::HY))}]
+    set ::LX [expr {max(0, min($::CW - $::LW, $::LX))}]
+    set ::LY [expr {max(0, min($::CH - $::LH, $::LY))}]
+    set ::SEX [expr {max(0, min($::CW - $::SEW, $::SEX))}]
+    set ::SEY [expr {max(0, min($::CH - $::SEH, $::SEY))}]
+}
+
+# Janela do log do ngspice (:log): flutuante, como o painel de ajuda. Mostra o texto que o
+# ngspice imprimiu na última simulação (::SIMOUT); erros e avisos em cor.
+# Janela de diretivas (:sims): lista as diretivas do documento. Enter abre a linha de comando com
+# :simset N preenchido, x apaga a escolhida, a acrescenta uma nova. Só as teclas dela valem enquanto aberta.
+proc sims_toggle {} {
+    set ::SIMEDITOPEN [expr {!$::SIMEDITOPEN}]
+    set ::SEDRAG 0
+    set ::SIMSEL 0
+    set ::MSG [expr {$::SIMEDITOPEN ? "diretivas: j/k escolhe, Enter edita, x apaga, a acrescenta, Esc fecha" : "diretivas fechadas"}]
+}
+proc sims_hit {px py} {
+    expr {$::SIMEDITOPEN && $px >= $::SEX && $px < $::SEX + $::SEW && $py >= $::SEY && $py < $::SEY + $::SEH}
+}
+proc sims_press {px py} {
+    if {![sims_hit $px $py]} { return 0 }
+    if {$py < $::SEY + 24} {
+        set ::SEDRAG 1
+        set ::SEDX [expr {$px - $::SEX}]
+        set ::SEDY [expr {$py - $::SEY}]
+    }
+    return 1
+}
+proc sims_drag {px py} {
+    set ::SEX [expr {max(0, min($::CW - $::SEW, $px - $::SEDX))}]
+    set ::SEY [expr {max(0, min($::CH - $::SEH, $py - $::SEDY))}]
+}
+proc sims_clamp {} {
+    set n [llength [sim_lines]]
+    set ::SIMSEL [expr {max(0, min(max(0, $n - 1), $::SIMSEL))}]
+}
+proc sims_key {key} {
+    switch -- $key {
+        j { incr ::SIMSEL; sims_clamp }
+        k { incr ::SIMSEL -1; sims_clamp }
+        x - d { sims_delete }
+        Return { sims_edit }
+        a { set ::MODE C; set ::CMD "sim " }
+        : { set ::MODE C; set ::CMD "" }
+        Escape - q { sims_toggle }
+    }
+}
+proc sims_delete {} {
+    set lista [sim_lines]
+    if {![llength $lista]} { set ::MSG "nenhuma diretiva para apagar"; return }
+    push_undo
+    dict set ::DOC sim [lreplace $lista $::SIMSEL $::SIMSEL]
+    sims_clamp
+    set ::MSG "diretiva apagada"
+}
+proc sims_edit {} {
+    set lista [sim_lines]
+    if {![llength $lista]} { set ::MODE C; set ::CMD "sim "; return }
+    set ::MODE C
+    set ::CMD "simset $::SIMSEL [lindex $lista $::SIMSEL]"
+}
+
+proc log_toggle {} {
+    set ::LOGOPEN [expr {!$::LOGOPEN}]
+    set ::LDRAG 0
+    set ::LSCROLL 99999
+    set ::MSG [expr {$::LOGOPEN ? "log do ngspice aberto (roda rola, arraste o cabeçalho)" : "log fechado"}]
+}
+proc log_hit {px py} {
+    expr {$::LOGOPEN && $px >= $::LX && $px < $::LX + $::LW && $py >= $::LY && $py < $::LY + $::LH}
+}
+proc log_press {px py} {
+    if {![log_hit $px $py]} { return 0 }
+    if {$py < $::LY + $::LHDR} {
+        set ::LDRAG 1
+        set ::LDX [expr {$px - $::LX}]
+        set ::LDY [expr {$py - $::LY}]
+    }
+    return 1
+}
+proc log_drag {px py} {
+    set ::LX [expr {max(0, min($::CW - $::LW, $px - $::LDX))}]
+    set ::LY [expr {max(0, min($::CH - $::LH, $py - $::LDY))}]
+}
+proc log_scroll {dir} {
+    set ::LSCROLL [expr {max(0, $::LSCROLL - $dir * 40)}]
 }
 
 # Painel de ajuda (fase H): estado e eventos. O desenho fica em render.tcl.
@@ -665,10 +810,16 @@ proc mouse_press {px py} {
     set ::MPX $px
     set ::MPY $py
     if {[help_press $px $py]} return
-    if {$::MODELOPEN} return
+    if {[log_press $px $py]} return
+    if {[sims_press $px $py]} return
+    if {[modal_open]} return
     lassign [from_px $px $py] ::CX ::CY
     if {[side_hit $px]} { side_click $py; return }
     if {$::PICK ne "" && $::MODE eq "N" && $::SCREEN eq "schem"} { pick_place; return }
+    if {$::MODE eq "N"} {
+        set hit [plot_hit $px $py]
+        if {$hit ne ""} { plot_drag_start [lindex $hit 0] [lindex $hit 1]; return }
+    }
     if {$::SCREEN eq "schem" && $::MODE eq "N"} {
         set i [plot_at $::CX $::CY]
         if {$i >= 0} {
@@ -717,7 +868,7 @@ proc mouse_press {px py} {
 
 # Botão direito: cursor B no gráfico sob o ponteiro.
 proc mouse_b_press {px py} {
-    if {$::MODELOPEN} return
+    if {[modal_open]} return
     if {$::PICK ne ""} { set ::PICK ""; set ::MSG "colocação cancelada"; return }
     lassign [from_px $px $py] ::CX ::CY
     set i [plot_at $::CX $::CY]
@@ -821,7 +972,7 @@ proc lib_key {key} {
 
 # Botão do meio: arrasta a vista (pan). O deslocamento segue o ponteiro, em pixels.
 proc mouse_pan_start {px py} {
-    if {$::MODELOPEN || [help_hit $px $py]} return
+    if {[modal_open] || [help_hit $px $py]} return
     set ::PANNING 1
     set ::PANX $px
     set ::PANY $py
@@ -841,7 +992,8 @@ proc mouse_pan_end {} {
 # Roda do mouse: zoom no gráfico sob o ponteiro, ou no esquemático.
 proc wheel_event {dir} {
     if {[help_hit $::MPX $::MPY]} { help_scroll $dir; return }
-    if {$::MODELOPEN} return
+    if {[log_hit $::MPX $::MPY]} { log_scroll $dir; return }
+    if {[modal_open]} return
     set i [plot_at $::CX $::CY]
     if {$::SCREEN eq "schem" && $i >= 0} {
         plot_zoom $i [plot_x_of_sch [lindex [plot_list] $i] $::CX] $dir
@@ -852,8 +1004,11 @@ proc wheel_event {dir} {
 
 proc mouse_drag {px py} {
     if {$::HDRAG} { help_drag $px $py; return }
-    if {$::MODELOPEN} return
+    if {$::LDRAG} { log_drag $px $py; return }
+    if {$::SEDRAG} { sims_drag $px $py; return }
+    if {[modal_open]} return
     lassign [from_px $px $py] ::CX ::CY
+    if {$::PDRAG ne ""} { plot_drag_step; return }
     if {$::DRAG} {
         set dx [expr {$::CX - $::LASTX}]
         set dy [expr {$::CY - $::LASTY}]
@@ -867,6 +1022,9 @@ proc mouse_drag {px py} {
 
 proc mouse_release {} {
     set ::HDRAG 0
+    set ::LDRAG 0
+    set ::SEDRAG 0
+    set ::PDRAG ""
     if {$::DRAWING} {
         commit_shape $::TOOL $::DX0 $::DY0 $::CX $::CY
         set ::DRAWING 0
