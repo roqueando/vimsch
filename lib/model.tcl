@@ -4,6 +4,7 @@ namespace eval ::vs {
 
 set ::CW 960
 set ::CH 640
+set ::GRIDVIS 0
 set ::ZOOMS {1 1.5 2 3 4 6}
 set ::ZDEFAULT 3
 
@@ -115,7 +116,6 @@ proc init_state {} {
     set ::SQ ""
     set ::HITS {}
     set ::HIDX 0
-    set ::GRIDVIS 1
     set ::HELPOPEN 0
     set ::HFILTER ""
     set ::HSCROLL 0
@@ -125,6 +125,10 @@ proc init_state {} {
     set ::MODELOPEN 0
     set ::MTEST ""
     set ::GENOPEN 0
+    set ::SYMMOPEN 0
+    set ::DIRMOPEN 0
+    set ::DIRM ""
+    set ::SYMMSEL 0
     set ::LOGOPEN 0
     set ::SIMEDITOPEN 0
     set ::SIMSEL 0

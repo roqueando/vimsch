@@ -571,6 +571,97 @@ proc draw_sims {} {
     }
 }
 
+# Formulário SPICE do símbolo (:spice): campos de :meta, prévia da linha SPICE e problemas.
+proc draw_symm_modal {} {
+    set meta [doc_meta]
+    set n [llength $::SYM_FORM]
+    set w 880
+    set h [expr {64 + $n * 20 + 80}]
+    set x0 [expr {($::CW - $w) / 2}]
+    set y0 [expr {($::CH - $h) / 2}]
+    .c create rectangle 0 0 $::CW $::CH -fill #11111b -stipple gray50 -outline ""
+    .c create rectangle $x0 $y0 [expr {$x0 + $w}] [expr {$y0 + $h}] -fill #181825 -outline #94e2d5 -width 2
+    set x [expr {$x0 + 16}]
+    .c create text $x [expr {$y0 + 14}] -text "formulário SPICE do símbolo [dict get $meta name]" \
+        -anchor nw -fill #94e2d5 -font TkFixedFont
+    .c create text $x [expr {$y0 + 40}] -text [format "%-9s %-32s %s" campo valor descrição] \
+        -anchor nw -fill #6c7086 -font TkFixedFont
+    set i 0
+    foreach p $::SYM_FORM {
+        lassign $p chave desc
+        set y [expr {$y0 + 64 + $i * 20}]
+        if {$i == $::SYMMSEL} {
+            .c create rectangle [expr {$x0 + 8}] [expr {$y - 2}] [expr {$x0 + $w - 8}] [expr {$y + 16}] -fill #313244 -outline ""
+        }
+        set valor [dict get $meta $chave]
+        if {$valor eq ""} { set valor "-" }
+        .c create text $x $y -text [format "%-9s %-32s %s" $chave [string range $valor 0 31] $desc] \
+            -anchor nw -fill [expr {$i == $::SYMMSEL ? "#cdd6f4" : "#a6adc8"}] -font TkFixedFont
+        incr i
+    }
+    set probs [symbol_problems]
+    .c create text $x [expr {$y0 + 64 + $n * 20 + 8}] -text "elemento: [symm_preview]" \
+        -anchor nw -fill #a6e3a1 -font TkFixedFont -width [expr {$w - 32}]
+    set tot [expr {[llength $probs] ? "problemas: [llength $probs] (use :check)" : "símbolo ok para salvar"}]
+    .c create text $x [expr {$y0 + 64 + $n * 20 + 30}] -text $tot \
+        -anchor nw -fill [expr {[llength $probs] ? "#f9e2af" : "#6c7086"}] -font TkFixedFont
+    .c create text $x [expr {$y0 + $h - 22}] \
+        -text {j/k escolhe  Enter edita  x limpa  : comando  Esc fecha} \
+        -anchor nw -fill #6c7086 -font TkFixedFont
+}
+
+# Formulário de diretiva (:sim): tipo, campos, explicação do tipo e a linha que será gravada.
+proc draw_dir_modal {} {
+    set d $::DIRM
+    set tipo [dict get $d tipo]
+    set params [dtype_params $tipo]
+    set rows [expr {1 + [llength $params]}]
+    set w 880
+    set h [expr {64 + $rows * 20 + 100}]
+    set x0 [expr {($::CW - $w) / 2}]
+    set y0 [expr {($::CH - $h) / 2}]
+    .c create rectangle 0 0 $::CW $::CH -fill #11111b -stipple gray50 -outline ""
+    .c create rectangle $x0 $y0 [expr {$x0 + $w}] [expr {$y0 + $h}] -fill #181825 -outline #f9e2af -width 2
+    set x [expr {$x0 + 16}]
+    .c create text $x [expr {$y0 + 14}] -text "nova diretiva SPICE: [dict get [dict get $::DTYPES $tipo] label]" \
+        -anchor nw -fill #f9e2af -font TkFixedFont
+    .c create text $x [expr {$y0 + 40}] -text [format "%-8s %-14s %-14s %-6s %s" campo valor padrão unidade descrição] \
+        -anchor nw -fill #6c7086 -font TkFixedFont
+    for {set i 0} {$i < $rows} {incr i} {
+        set y [expr {$y0 + 64 + $i * 20}]
+        if {$i == [dict get $d linha]} {
+            .c create rectangle [expr {$x0 + 8}] [expr {$y - 2}] [expr {$x0 + $w - 8}] [expr {$y + 16}] -fill #313244 -outline ""
+        }
+        if {$i == 0} {
+            set pn tipo
+            set valor $tipo
+            set padrao tran
+            set pun -
+            set pdesc {op, tran, ac, dc ou meas (t troca)}
+        } else {
+            lassign [lindex $params [expr {$i - 1}]] pn pdef pun pdesc
+            set valor [dict get $d params $pn]
+            set padrao $pdef
+        }
+        if {$padrao eq ""} { set padrao "-" }
+        set cor [expr {$valor eq $padrao ? "#cdd6f4" : "#a6e3a1"}]
+        .c create text $x $y -text [format "%-8s %-14s %-14s %-6s %s" $pn $valor $padrao $pun $pdesc] \
+            -anchor nw -fill $cor -font TkFixedFont
+    }
+    set ym [expr {$y0 + 64 + $rows * 20 + 6}]
+    .c create text $x $ym -text [dict get [dict get $::DTYPES $tipo] help] \
+        -anchor nw -fill #a6adc8 -font TkFixedFont -width [expr {$w - 32}]
+    set linha [dir_line $d]
+    if {$linha eq ""} {
+        .c create text $x [expr {$ym + 22}] -text "faltando: [dir_problem $d]" -anchor nw -fill #f38ba8 -font TkFixedFont
+    } else {
+        .c create text $x [expr {$ym + 22}] -text "linha: $linha" -anchor nw -fill #a6e3a1 -font TkFixedFont
+    }
+    .c create text $x [expr {$y0 + $h - 22}] \
+        -text {j/k campo  t tipo  Enter edita  x padrão  Esc guarda  q cancela  ? ajuda} \
+        -anchor nw -fill #6c7086 -font TkFixedFont
+}
+
 proc redraw {} {
     .c delete all
     ensure_nets
@@ -609,9 +700,11 @@ proc redraw {} {
     if {[side_w] > 0} { draw_sidebar }
     if {$::MODELOPEN} { draw_model_modal }
     if {$::GENOPEN} { draw_gen_modal }
+    if {$::SYMMOPEN} { draw_symm_modal }
     if {$::MTEST ne ""} { draw_model_test }
     if {$::LOGOPEN} { draw_log }
     if {$::SIMEDITOPEN} { draw_sims }
+    if {$::DIRMOPEN} { draw_dir_modal }
     if {$::HELPOPEN} { draw_help }
 
     set ::STATUS [status_text $cur]

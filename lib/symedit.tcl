@@ -123,6 +123,42 @@ proc save_symbol {} {
     return "salvo: $path"
 }
 
+# Tela de símbolo nova (:symbol sem argumento): documento em branco, sem o último símbolo.
+proc symbol_screen_new {} {
+    if {$::SCREEN eq "symbol"} { set ::MSG "já está na tela de símbolo"; return }
+    switch_screen symbol
+    set ::DOC [symbol_doc NOVO]
+    set ::UNDO {}
+    set ::REDO {}
+    set ::SELSYMS {}
+    set ::SELWIRES {}
+    set ::SEL ""
+    set ::MODE N
+    set ::MSG "símbolo novo: :symbol NOME abre um símbolo salvo, ou :symbol ARQUIVO.tcl"
+}
+
+# :symbol ARQUIVO.tcl abre o arquivo (caminho ou ~/.vimsch/symbols); :symbol NOME abre da biblioteca.
+proc symbol_open_arg {arg} {
+    if {[string match *.tcl $arg] || [file exists $arg]} { symbol_open_file $arg; return }
+    if {![dict exists $::DEF $arg]} { set ::MSG "símbolo desconhecido: $arg (use :symbol ARQUIVO.tcl)"; return }
+    open_symbol $arg
+}
+
+proc symbol_open_file {arg} {
+    set achado ""
+    foreach c [list $arg [file join $::USERLIB $arg] [file join $::USERLIB $arg.tcl]] {
+        if {[file exists $c] && ![file isdirectory $c]} { set achado $c; break }
+    }
+    if {$achado eq ""} { set ::MSG "arquivo não encontrado: $arg (procure em ~/.vimsch/symbols)"; return }
+    set fh [open $achado r]
+    set texto [read $fh]
+    close $fh
+    if {![regexp {::vs::def_symbol\s+(\S+)} $texto -> nome]} { set ::MSG "arquivo sem def_symbol: $achado"; return }
+    if {[catch {source $achado} err]} { set ::MSG "erro ao carregar $achado: $err"; return }
+    open_symbol $nome
+    set ::MSG "símbolo $nome ($achado)"
+}
+
 proc load_user_library {} {
     if {[file isdirectory $::USERLIB]} { load_library $::USERLIB }
 }
@@ -208,6 +244,62 @@ proc open_symbol {name} {
     set ::SELSYMS {}
     set ::SELWIRES {}
     set ::MSG "símbolo $name"
+}
+
+# Formulário SPICE do símbolo (:spice): os campos de :meta, na ordem da tela, com descrição.
+set ::SYM_FORM {
+    {name {nome do símbolo (arquivo ~/.vimsch/symbols/NOME.tcl)}}
+    {prefix {prefixo da referência: R, C, U, Q, M...}}
+    {valor {valor padrão ao colocar (ex.: 1k)}}
+    {power {1 = alimentação: um pino e sem linha SPICE}}
+    {spice {template SPICE: @R referência, @V valor, @1..@n pinos}}
+    {mkind {NMOS ou PMOS: o símbolo traz um modelo fixo}}
+    {mparams {parâmetros do modelo fixo (ex.: vto=0.7 kp=100u)}}
+}
+
+proc symm_open {} {
+    if {![need_symbol_screen]} return
+    set ::SYMMOPEN 1
+    set ::SYMMSEL 0
+    set ::MSG "formulário SPICE: j/k escolhe, Enter edita, x limpa, Esc fecha"
+}
+
+proc symm_close {} {
+    set ::SYMMOPEN 0
+    set ::MSG "formulário SPICE fechado"
+}
+
+proc symm_row {} {
+    lindex [lindex $::SYM_FORM $::SYMMSEL] 0
+}
+
+proc symm_move {d} {
+    set n [llength $::SYM_FORM]
+    set ::SYMMSEL [expr {max(0, min($n - 1, $::SYMMSEL + $d))}]
+}
+
+# Linha SPICE de exemplo, com referência R1 e nós n1, n2... (mesma substituição do netlist).
+proc symm_preview {} {
+    set meta [doc_meta]
+    if {[dict get $meta spice] eq ""} { return "(sem template SPICE)" }
+    set valor [dict get $meta valor]
+    if {$valor eq ""} { set valor "?" }
+    set map [list @R "[dict get $meta prefix]1" @V $valor]
+    set n [llength [doc_pins]]
+    for {set i $n} {$i >= 1} {incr i -1} { lappend map @$i "n$i" }
+    return [string map $map [dict get $meta spice]]
+}
+
+proc symm_key {key} {
+    switch -- $key {
+        j { symm_move 1 }
+        k { symm_move -1 }
+        Return { set ::MODE C; set ::CMD "meta [symm_row] " }
+        x - d { set_meta [symm_row] "" }
+        : { set ::MODE C; set ::CMD "" }
+        ? { help_toggle }
+        Escape { symm_close }
+    }
 }
 
 }

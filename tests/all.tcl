@@ -4,7 +4,7 @@ namespace import ::tcltest::*
 
 set here [file dirname [file normalize [info script]]]
 # render.tcl só define procs (o Tk é usado apenas ao desenhar)
-foreach f {model geom nets ops editor netlist symedit devmodels gen spice plot render} {
+foreach f {model geom nets ops editor netlist symedit devmodels gen directives spice plot render} {
     source [file join $here .. lib $f.tcl]
 }
 source [file join $here helpers.tcl]

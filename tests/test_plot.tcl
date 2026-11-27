@@ -113,13 +113,40 @@ tcltest::test plot-zoom-roda {rodar o mouse aproxima o eixo X} -setup {
          [expr {[lindex $after 0] <= 500 && 500 <= [lindex $after 1]}]
 } -result {1 1}
 
-tcltest::test plot-zoom-limite {zoom não sai da faixa dos dados} -setup {
+tcltest::test plot-zoom-limite {muitos giros para dentro param no zoom máximo, não zeram a faixa} -setup {
     th_plot_with_data
 } -body {
-    ::vs::plot_zoom 0 0 -1
-    ::vs::plot_zoom 0 0 -1
-    ::vs::plot_zoom 0 0 -1
-    expr {[lindex [::vs::plot_xrange [lindex [::vs::plot_list] 0]] 0] == 0}
+    for {set k 0} {$k < 500} {incr k} { ::vs::plot_zoom 0 500 1 }
+    lassign [::vs::plot_xrange [lindex [::vs::plot_list] 0]] a b
+    expr {$b - $a >= 999 * 0.005 * 0.999}
+} -result 1
+
+tcltest::test plot-zoom-afasta-alem {giros para fora passam da faixa dos dados, até 4 vezes} -setup {
+    th_plot_with_data
+} -body {
+    for {set k 0} {$k < 500} {incr k} { ::vs::plot_zoom 0 500 -1 }
+    lassign [::vs::plot_xrange [lindex [::vs::plot_list] 0]] a b
+    expr {$b - $a <= 999 * 4.0 * 1.001 && $b - $a > 999}
+} -result 1
+
+tcltest::test plot-zoom-ponto-fixo {o ponto sob o ponteiro não se move no zoom} -setup {
+    th_plot_with_data
+} -body {
+    set p [lindex [::vs::plot_list] 0]
+    set r0 [expr {(400.0 - [lindex [::vs::plot_xrange $p] 0]) / ([lindex [::vs::plot_xrange $p] 1] - [lindex [::vs::plot_xrange $p] 0])}]
+    ::vs::plot_zoom 0 400 1
+    set p [lindex [::vs::plot_list] 0]
+    lassign [::vs::plot_xrange $p] a b
+    expr {abs((400.0 - $a) / ($b - $a) - $r0) < 1e-9}
+} -result 1
+
+tcltest::test plot-zoom-passo-suave {um giro muda a faixa em 10%, não mais} -setup {
+    th_plot_with_data
+} -body {
+    lassign [::vs::plot_xrange [lindex [::vs::plot_list] 0]] a0 b0
+    ::vs::plot_zoom 0 500 1
+    lassign [::vs::plot_xrange [lindex [::vs::plot_list] 0]] a1 b1
+    expr {abs(($b1 - $a1) / ($b0 - $a0) - 0.9) < 1e-9}
 } -result 1
 
 tcltest::test plot-cursor-leitura {cursor A lê o valor do traço no ponto mais próximo} -setup {
@@ -306,3 +333,14 @@ tcltest::test plot-trace-avisa-nome-errado {:trace com nome que não existe no .
     ::vs::plot_cmd_trace {v(nao_existe)}
     list [dict get [lindex [::vs::plot_list] 0] traces] [string match "sinal inexistente*" $::MSG]
 } -result {{} 1}
+
+tcltest::test plot-pixel-ida-volta {o pixel do ponteiro volta ao mesmo valor X, sem arredondar no grid} -setup {
+    th_plot_with_data
+    set ::Z 3
+    set ::OX 480
+    set ::OY 320
+} -body {
+    set p [lindex [::vs::plot_list] 0]
+    set px [::vs::sx [::vs::plot_sx_of $p 437.3]]
+    expr {abs([::vs::plot_x_of_px $p $px] - 437.3) < 1e-6}
+} -result 1

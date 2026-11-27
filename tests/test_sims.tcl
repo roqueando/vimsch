@@ -48,8 +48,8 @@ tcltest::test sims-popup-acrescenta {na janela, a abre a linha de comando para a
     ::vs::run_cmd "sims"
 } -body {
     th_keys a
-    list $::MODE $::CMD
-} -result {C {sim }}
+    list $::DIRMOPEN $::MODE
+} -result {1 N}
 
 tcltest::test sims-popup-esc-fecha {Esc fecha a janela e não limpa o esquemático} -setup {
     ::vs::reset

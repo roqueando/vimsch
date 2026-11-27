@@ -1,7 +1,7 @@
 # Medição de desempenho (não faz parte da suíte): tclsh tests/bench.tcl
 # Mede: nets de um esquemático grande, simulação com ~100 mil pontos e decimação do gráfico.
 set here [file dirname [file normalize [info script]]]
-foreach f {model geom nets ops editor netlist symedit devmodels gen spice plot render} {
+foreach f {model geom nets ops editor netlist symedit devmodels gen directives spice plot render} {
     source [file join $here .. lib $f.tcl]
 }
 source [file join $here helpers.tcl]

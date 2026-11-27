@@ -111,21 +111,22 @@ set ::CMDS {
     {wq {} {:wq [ARQ]} {salva e sai}}
     {q {q!} {:q} {sai do programa sem perguntar; use :w antes de sair}}
     {e {} {:e ARQ} {abre outro esquemático}}
-    {grid {} {:grid} {liga ou desliga a grade}}
+    {grid {} {:grid} {liga ou desliga a grade (começa desligada)}}
     {label {} {:label NOME} {coloca um rótulo de net no fio ou pino sob o cursor}}
     {unlabel {} {:unlabel} {remove o rótulo sob o cursor}}
-    {symbol {} {:symbol [NOME]} {abre a tela de símbolo, ou o símbolo NOME}}
+    {symbol {} {:symbol [NOME|ARQUIVO.tcl]} {abre a tela de símbolo vazia; com NOME ou ARQUIVO.tcl abre um símbolo salvo}}
     {meta {} {:meta CHAVE VALOR} {define nome, prefixo, valor ou template do símbolo (tela de símbolo)}}
+    {spice {} {:spice} {abre o formulário SPICE do símbolo: prefixo, valor, template e modelo fixo}}
     {pin {} {:pin [NOME]} {coloca um pino no cursor (tela de símbolo)}}
     {unpin {} {:unpin} {remove o pino sob o cursor (tela de símbolo)}}
     {tool {} {:tool FERRAMENTA} {escolhe a ferramenta de desenho: select, line, rect, circle, pin}}
     {check {} {:check} {confere o símbolo antes de salvar}}
     {save {} {:save} {grava o símbolo em ~/.vimsch/symbols}}
-    {schem {} {:schem} {volta à tela de esquemático}}
+    {schem {} {:schem [ARQUIVO.vsch]} {volta à tela de esquemático; com ARQUIVO.vsch abre esse esquemático}}
     {version {} {:version} {mostra a versão e o formato do arquivo}}
     {add {} {:add TIPO} {coloca um símbolo da biblioteca no cursor}}
     {val {} {:val VALOR} {define o valor do símbolo sob o cursor}}
-    {sim {} {:sim DIRETIVA} {acrescenta uma diretiva SPICE (ex.: .tran 1u 1m)}}
+    {sim {} {:sim [DIRETIVA]} {sem texto abre o formulário de diretivas; com texto acrescenta a linha (ex.: .tran 1u 1m)}}
     {simclear {} {:simclear} {remove todas as diretivas SPICE}}
     {unsim {} {:unsim DIRETIVA} {remove a diretiva com exatamente este texto (ex.: :unsim .tran 1u 1m)}}
     {simset {} {:simset N DIRETIVA} {troca o texto da diretiva N (número mostrado em :sims)}}
@@ -197,7 +198,7 @@ set ::KEYS {
     {P x {volta o parâmetro selecionado ao padrão}}
     {P d {volta o parâmetro selecionado ao padrão}}
     {P : {abre a linha de comando: :w grava na biblioteca, :schem volta}}
-    {P t {no gerador, troca a forma de onda (senoide, pulso, triângulo)}}
+    {P t {troca o tipo ou a forma (formulário de diretiva, gerador)}}
     {V h {estende a seleção para a esquerda}}
     {V j {estende a seleção para baixo}}
     {V k {estende a seleção para cima}}
@@ -280,12 +281,20 @@ proc run_cmd {c} {
     set rest [string trim [string range $c [string length $name] end]]
     set e [cmd_find $name]
     if {$e eq ""} { set ::MSG "comando desconhecido: $name"; set ::HNOW ""; return }
+    if {$::DIRMOPEN && [lindex $e 0] ni {set help version q q! schem}} {
+        set ::MSG "indisponível no formulário de diretiva (Esc guarda, q cancela)"
+        return
+    }
     if {$::MODELOPEN && [lindex $e 0] ni {w set unset model help version q q! schem}} {
         set ::MSG "indisponível na tela de modelo (use :schem)"
         return
     }
     if {$::GENOPEN && [lindex $e 0] ni {set unset gen help version q q! schem}} {
         set ::MSG "indisponível na tela de gerador (use :schem)"
+        return
+    }
+    if {$::SYMMOPEN && [lindex $e 0] ni {meta spice help version schem}} {
+        set ::MSG "indisponível no formulário SPICE (use Esc ou :schem)"
         return
     }
     set ::HNOW "[lindex $e 2]: [lindex $e 3]"
@@ -315,8 +324,9 @@ proc ex_label {arg rest c} {
 }
 proc ex_unlabel {arg rest c} { remove_label_here }
 proc ex_symbol {arg rest c} {
-    if {$arg eq ""} { switch_screen symbol } else { open_symbol $arg }
+    if {$arg eq ""} { symbol_screen_new } else { symbol_open_arg $arg }
 }
+proc ex_spice {arg rest c} { symm_open }
 proc ex_meta {arg rest c} {
     if {![need_symbol_screen]} return
     if {![regexp {^(\S+)\s*(.*)$} $rest -> key val]} { set ::MSG "uso: :meta CHAVE VALOR"; return }
@@ -344,9 +354,13 @@ proc ex_save {arg rest c} {
     set ::MSG [save_symbol]
 }
 proc ex_schem {arg rest c} {
+    if {$::DIRMOPEN} { dir_leave; return }
+    if {$::SYMMOPEN} { symm_close; return }
     if {$::GENOPEN} { gen_leave; return }
     if {$::MODELOPEN} { model_leave; return }
+    if {$arg eq ""} { switch_screen schem; return }
     switch_screen schem
+    set ::MSG [load_doc $arg]
 }
 proc ex_model {arg rest c} {
     if {$arg eq ""} { set ::MSG "uso: :model NOME TIPO (ou :model test na tela de modelo)"; return }
@@ -365,6 +379,7 @@ proc ex_gen {arg rest c} {
     open_gen $arg
 }
 proc ex_set {arg rest c} {
+    if {$::DIRMOPEN} { dir_cmd_set $rest; return }
     if {$::GENOPEN} { gen_cmd_set $rest; return }
     if {!$::MODELOPEN} { set ::MSG "abra um modelo com :model NOME TIPO antes"; return }
     lassign [regexp -all -inline {\S+} $rest] nome valor
@@ -387,7 +402,7 @@ proc ex_add {arg rest c} {
 }
 proc ex_val {arg rest c} { set_value $arg }
 proc ex_sim {arg rest c} {
-    if {$rest eq ""} { set ::MSG "uso: :sim DIRETIVA"; return }
+    if {$rest eq ""} { dir_open; return }
     push_undo
     dict lappend ::DOC sim $rest
     set ::MSG "diretiva: $rest"
@@ -603,6 +618,8 @@ proc key_event {k a} {
     set ::HNOW [key_desc [expr {[modal_open] && $::MODE eq "N" ? "P" : $::MODE}] $key]
     if {$::MODELOPEN && $::MODE eq "N"} { model_key $key; return }
     if {$::GENOPEN && $::MODE eq "N"} { gen_key $key; return }
+    if {$::SYMMOPEN && $::MODE eq "N"} { symm_key $key; return }
+    if {$::DIRMOPEN && $::MODE eq "N"} { dir_key $key; return }
     if {$::SIMEDITOPEN && $::MODE eq "N"} { sims_key $key; return }
     switch -- $::MODE {
         N { normal_key $key }
@@ -669,7 +686,7 @@ proc sims_key {key} {
         k { incr ::SIMSEL -1; sims_clamp }
         x - d { sims_delete }
         Return { sims_edit }
-        a { set ::MODE C; set ::CMD "sim " }
+        a - n { dir_open }
         : { set ::MODE C; set ::CMD "" }
         Escape - q { sims_toggle }
     }
@@ -996,7 +1013,7 @@ proc wheel_event {dir} {
     if {[modal_open]} return
     set i [plot_at $::CX $::CY]
     if {$::SCREEN eq "schem" && $i >= 0} {
-        plot_zoom $i [plot_x_of_sch [lindex [plot_list] $i] $::CX] $dir
+        plot_zoom $i [plot_x_of_px [lindex [plot_list] $i] $::MPX] $dir
     } else {
         zoom_by $dir
     }

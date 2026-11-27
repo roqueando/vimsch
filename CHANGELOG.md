@@ -6,6 +6,10 @@
 
 - Janelas móveis (ajuda, log, diretivas) agora usam a área real da janela: podem ir até a borda
   em tela cheia, e são puxadas para dentro quando a janela diminui.
+- `:sim` sem texto abre um formulário de diretivas (modal): escolha o tipo (`op`, `tran`, `ac`, `dc`,
+  `meas`), preencha os campos com padrão e unidade, veja a explicação e a linha gerada. `Esc` grava,
+  `q` cancela. Em `:sims`, `a` ou `n` abrem o mesmo formulário. `:sim DIRETIVA` continua valendo
+  para quem já sabe a sintaxe.
 - `:unsim DIRETIVA`: remove a diretiva com exatamente aquele texto.
 - `:sims`: janela móvel com as diretivas SPICE. `j`/`k` escolhe, Enter edita (abre `:simset N` pronto),
   `x` apaga, `a` acrescenta e `Esc` fecha. `:simset N DIRETIVA` troca o texto de uma diretiva.
@@ -50,14 +54,25 @@
 - Símbolos de diodo (`D`) e transistores bipolares (`NPN`, `PNP`), com o modelo como valor.
   Modelo não definido gera aviso na exportação.
 
+- `:spice`: formulário SPICE do símbolo (prefixo, valor padrão, template, modelo fixo), com a prévia
+  da linha SPICE e a contagem de problemas. Enter edita, `x` limpa.
+- `:symbol ARQUIVO.tcl` abre um símbolo salvo direto; `:schem ARQUIVO.vsch` abre um esquemático.
+
 ### Alterado
 
 - Formato de arquivo versão 3: o documento tem a lista `models`. Arquivos v2 são migrados ao abrir.
 - `?` abre o painel de ajuda em vez de mostrar uma linha de atalhos na barra de status.
 - Os comandos `:` são descritos numa tabela (`::CMDS`), e cada um tem um proc `ex_NOME`.
 
+- `:symbol` sem argumento abre uma tela de símbolo vazia (antes reabria o último símbolo). `:schem` sem
+  argumento volta ao esquemático como estava.
+- A grade começa desligada e `:grid` a liga e desliga. Ela cobre a janela inteira, inclusive maximizada.
+
 ### Corrigido
 
+- Zoom do gráfico com a roda: cada giro muda a faixa em 10% (antes 20%), o centro do zoom segue o
+  ponteiro exato (antes arredondado para o grid) e há limite: zoom máximo de 1/200 da faixa dos dados.
+  Afastar com a roda vai até 4 vezes a faixa dos dados; `:xfit` volta à faixa completa.
 - Gráfico com sinal inexistente no `.raw` (por exemplo `v(out)` quando o nó é `f_out`) não derruba
   mais o desenho nem a simulação. O readout mostra `-` para esse sinal, e `:trace` avisa o nome
   errado e lista as variáveis disponíveis.

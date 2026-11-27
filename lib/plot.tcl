@@ -289,18 +289,35 @@ proc plot_csv {p} {
 }
 
 # Zoom em X centrado em x (fator < 1 aproxima). Limita à faixa completa.
+# Zoom por giro: cada passo muda a faixa em 10%. A faixa vai de 1/200 da faixa dos dados
+# (zoom máximo) até 4 vezes essa faixa (afastar além dos dados). O ponto x fica sob o ponteiro.
+set ::PLOT_ZSTEP 0.9
+set ::PLOT_ZMIN 0.005
+set ::PLOT_ZMAX 4.0
+
 proc plot_zoom {i x dir} {
     set p [lindex [plot_list] $i]
     lassign [plot_full_range $p] fa fb
     lassign [plot_xrange $p] a b
-    set f [expr {$dir > 0 ? 0.8 : 1.25}]
-    set na [expr {$x - ($x - $a) * $f}]
-    set nb [expr {$x + ($b - $x) * $f}]
-    if {$na < $fa} { set na $fa }
-    if {$nb > $fb} { set nb $fb }
-    if {$nb - $na <= 0} return
-    dict set p xr [list $na $nb]
+    set full [expr {double($fb - $fa)}]
+    if {$full <= 0} return
+    set span [expr {double($b - $a)}]
+    set f [expr {$dir > 0 ? $::PLOT_ZSTEP : 1.0 / $::PLOT_ZSTEP}]
+    set novo [expr {$span * $f}]
+    set novo [expr {max($full * $::PLOT_ZMIN, min($full * $::PLOT_ZMAX, $novo))}]
+    set r [expr {($x - $a) / $span}]
+    set na [expr {$x - $r * $novo}]
+    dict set p xr [list $na [expr {$na + $novo}]]
     plot_set_at $i $p
+}
+
+# Valor X (no eixo do gráfico) sob um pixel, sem arredondar para o grid.
+proc plot_x_of_px {p px} {
+    lassign [plot_xrange $p] a b
+    lassign [plot_inner $p] ax0 ay0 ax1 ay1
+    set ox [expr {$::OX + [side_w]}]
+    set sch [expr {($px - $ox) / double($::Z)}]
+    return [expr {$a + ($sch - $ax0) / double($ax1 - $ax0) * ($b - $a)}]
 }
 
 proc plot_full_range {p} {

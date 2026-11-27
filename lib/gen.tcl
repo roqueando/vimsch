@@ -127,7 +127,7 @@ proc gen_preview {g} {
 
 # Modal aberto: qualquer modal bloqueia o mouse e os comandos fora dele.
 proc modal_open {} {
-    expr {$::MODELOPEN || $::GENOPEN}
+    expr {$::MODELOPEN || $::GENOPEN || $::SYMMOPEN || $::DIRMOPEN}
 }
 
 proc gen_new {nome} {

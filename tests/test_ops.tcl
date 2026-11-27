@@ -149,13 +149,15 @@ tcltest::test ops-pan {zh desloca a vista} -setup {
     set ::OX
 } -result 540
 
-tcltest::test ops-grid-toggle {:grid alterna a grade} -setup {
+tcltest::test ops-grid-toggle {a grade começa desligada e :grid a liga e desliga} -setup {
     ::vs::reset
+    set ::GRIDVIS 0
 } -body {
+    set antes $::GRIDVIS
     th_keys :grid
     th_ret
-    set ::GRIDVIS
-} -result 0
+    list $antes $::GRIDVIS
+} -result {0 1}
 
 tcltest::test ops-banda-mouse {arrastar em área vazia seleciona os itens dentro} -setup {
     th_two_resistors
